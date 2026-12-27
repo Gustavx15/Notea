@@ -1,24 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Archive,
+  BarChart3,
   Bell,
   CalendarDays,
   CalendarRange,
   ChevronDown,
   Download,
+  FileText,
   FolderKanban,
   Layers,
   LayoutDashboard,
   ListTodo,
   LogOut,
   Menu,
+  Moon,
   Paperclip,
   Plus,
+  Rocket,
   Search,
   Settings,
   Shield,
   SlidersHorizontal,
+  Sun,
+  Table,
   Users,
+  Webhook,
   X,
   Zap,
 } from 'lucide-react'
@@ -27,15 +34,23 @@ import { AuthView, type AuthUser } from './components/AuthView'
 import { BacklogSprintPanel } from './components/BacklogSprintPanel'
 import { BoardSettingsModal } from './components/BoardSettingsModal'
 import { CalendarPanel } from './components/CalendarPanel'
+import { CommandPalette } from './components/CommandPalette'
 import { CreateModal } from './components/CreateModal'
+import { DocsWikiPanel } from './components/DocsWikiPanel'
 import { FileHubPanel } from './components/FileHubPanel'
 import { KanbanBoard } from './components/KanbanBoard'
+import { ListTableView } from './components/ListTableView'
 import {
   AdminAuditPanel,
   ArchivePanel,
   AutomationsPanel,
   ProfileSettingsPanel,
 } from './components/OpsPanels'
+import {
+  ReleasesPanel,
+  WebhooksIntakePanel,
+  WorkloadBurndownPanel,
+} from './components/SuiteOpsPanel'
 import { TaskDrawer, type TaskAttachment } from './components/TaskDrawer'
 import { TeamPanel, type PendingInvitation } from './components/TeamPanel'
 import { TimelineGanttPanel } from './components/TimelineGanttPanel'
@@ -59,16 +74,21 @@ import type {
   BoardSummary,
   Column,
   Dependency,
+  DocItem,
+  IntakeForm,
   Label,
   Member,
   Milestone,
   NavSection,
   Project,
   ProjectAttachment,
+  ReleaseItem,
   Sprint,
+  SuiteAnalytics,
   Task,
   TimeEntry,
   TrashedTask,
+  WebhookEndpoint,
   Workspace,
   WorkspaceRole,
 } from './types'
@@ -85,13 +105,18 @@ const AVATAR_PALETTE = [
 const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'board', label: 'Kanban Board', icon: FolderKanban },
+  { id: 'table', label: 'Table / List', icon: Table },
   { id: 'backlog', label: 'Backlog & Sprint', icon: Layers },
   { id: 'my_tasks', label: 'My Tasks', icon: ListTodo },
   { id: 'timeline', label: 'Timeline / Gantt', icon: CalendarRange },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'docs', label: 'Docs & Wiki', icon: FileText },
   { id: 'files', label: 'File Hub', icon: Paperclip },
+  { id: 'workload', label: 'Workload & Burndown', icon: BarChart3 },
+  { id: 'releases', label: 'Releases', icon: Rocket },
   { id: 'archive', label: 'Archive / Trash', icon: Archive },
   { id: 'automations', label: 'Automations', icon: Zap },
+  { id: 'webhooks', label: 'Webhooks & Intake', icon: Webhook },
   { id: 'team', label: 'Team & Roles', icon: Users },
   { id: 'admin', label: 'Audit Logs', icon: Shield },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -231,6 +256,49 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [createModalType, setCreateModalType] = useState<'workspace' | 'project' | null>(null)
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
+  const [darkTheme, setDarkTheme] = useState(false)
+  const [docs, setDocs] = useState<DocItem[]>([])
+  const [releases, setReleases] = useState<ReleaseItem[]>([])
+  const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([])
+  const [intakeForms, setIntakeForms] = useState<IntakeForm[]>([])
+  const [suiteAnalytics, setSuiteAnalytics] = useState<SuiteAnalytics | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const loadSuiteDataFromApi = useCallback(async (projectId: string, workspaceId: string) => {
+    try {
+      const [dRes, rRes, sRes, iRes] = await Promise.all([
+        apiRequest<{ data: DocItem[] }>(`/projects/${projectId}/docs`).catch(() => ({ data: [] })),
+        apiRequest<{ data: ReleaseItem[] }>(`/projects/${projectId}/releases`).catch(() => ({ data: [] })),
+        apiRequest<SuiteAnalytics>(`/projects/${projectId}/suite-analytics`).catch(() => null),
+        apiRequest<{ data: IntakeForm[] }>(`/projects/${projectId}/intake-forms`).catch(() => ({ data: [] })),
+      ])
+      setDocs(dRes.data)
+      setReleases(rRes.data)
+      setSuiteAnalytics(sRes)
+      setIntakeForms(iRes.data)
+      const wRes = await apiRequest<{ data: WebhookEndpoint[] }>(`/workspaces/${workspaceId}/webhooks`).catch(() => ({ data: [] }))
+      setWebhooks(wRes.data)
+    } catch {
+      // ignore non-critical suite preload errors
+    }
+  }, [])
+
+  useEffect(() => {
+    if (authMode === 'api' && activeProjectId && activeWorkspaceId) {
+      loadSuiteDataFromApi(activeProjectId, activeWorkspaceId)
+    }
+  }, [authMode, activeProjectId, activeWorkspaceId, loadSuiteDataFromApi])
 
   const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS)
   const [activities, setActivities] = useState<Activity[]>(INITIAL_ACTIVITIES)
@@ -483,8 +551,23 @@ export default function App() {
   const currentUserName = authMode === 'api' && authUser ? authUser.name : 'Raka Pratama'
   const currentUserInitials = getInitials(currentUserName)
   const myRole = members.find((m) => m.id === currentUserId)?.role ?? 'member'
+  const isSuperAdmin = authMode === 'api' && Boolean(authUser?.is_super_admin)
   const isOwner = authMode === 'demo' || myRole === 'owner'
   const canManageTeam = isOwner || myRole === 'project_manager'
+  const roleBadgeLabel = isSuperAdmin
+    ? 'Super Admin'
+    : myRole === 'owner'
+      ? 'Owner'
+      : myRole === 'project_manager'
+        ? 'PM'
+        : 'Member'
+  const roleBadgeStyle = isSuperAdmin
+    ? 'bg-[#F3F0FA] text-[#6D28D9]'
+    : myRole === 'owner'
+      ? 'bg-[#EDF6F0] text-[#047857]'
+      : myRole === 'project_manager'
+        ? 'bg-[#EDF4FB] text-[#1D4ED8]'
+        : 'bg-[#F1F2F4] text-[#52525B]'
 
   const projectTasks = useMemo(() => {
     if (!activeProject) return []
@@ -851,15 +934,18 @@ export default function App() {
 
   const projectTabs: { id: NavSection; label: string }[] = [
     { id: 'board', label: 'Board' },
+    { id: 'table', label: 'Table' },
     { id: 'backlog', label: 'Backlog' },
     { id: 'timeline', label: 'Timeline' },
     { id: 'calendar', label: 'Calendar' },
+    { id: 'docs', label: 'Docs' },
     { id: 'files', label: 'Files' },
-    { id: 'overview', label: 'Analytics' },
+    { id: 'workload', label: 'Workload' },
+    { id: 'releases', label: 'Releases' },
   ]
 
   return (
-    <div className="bento-light flex min-h-screen bg-[#F4F5F7] text-[#18181B]">
+    <div className={`bento-light flex min-h-screen bg-[#F4F5F7] text-[#18181B] ${darkTheme ? 'theme-graphite' : ''}`}>
       {mobileMenuOpen && <div className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[1px] lg:hidden" onClick={() => setMobileMenuOpen(false)} />}
 
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[#E6E8EC] bg-white transition-transform lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
@@ -941,7 +1027,10 @@ export default function App() {
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#18181B] text-xs font-semibold text-white">{currentUserInitials}</span>
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-[#18181B]">{currentUserName}</p>
-                <p className="truncate text-[10px] text-[#6B7280]">{authMode === 'api' ? 'Terhubung API' : 'Demo Lokal'}</p>
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <span className={`inline-flex rounded-full px-1.5 py-[1px] text-[9.5px] font-semibold ${roleBadgeStyle}`}>{roleBadgeLabel}</span>
+                  <span className="truncate text-[10px] text-[#6B7280]">{authMode === 'api' ? 'Live' : 'Demo'}</span>
+                </div>
               </div>
             </div>
             <button type="button" onClick={handleLogout} title="Keluar" className="rounded-lg p-1.5 text-[#6B7280] hover:bg-[#EAECEF] hover:text-[#BE123C]"><LogOut className="h-4 w-4" /></button>
@@ -982,8 +1071,24 @@ export default function App() {
             <div className="flex items-center gap-2">
               <div className="relative hidden sm:block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
-                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-40 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] py-1.5 pl-8 pr-3 text-xs text-[#18181B] placeholder:text-[#9CA3AF] focus:border-[#18181B] focus:bg-white focus:outline-none md:w-52" />
+                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-36 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] py-1.5 pl-8 pr-3 text-xs text-[#18181B] placeholder:text-[#9CA3AF] focus:border-[#18181B] focus:bg-white focus:outline-none md:w-44" />
               </div>
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                title="Command Palette (Ctrl+K)"
+                className="hidden items-center gap-1 rounded-xl border border-[#E6E8EC] bg-white px-2 py-1.5 text-[11px] font-medium text-[#52525B] hover:bg-[#F4F5F7] md:inline-flex"
+              >
+                <kbd className="font-mono text-[10px]">⌘K</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDarkTheme((prev) => !prev)}
+                title={darkTheme ? 'Bento Light' : 'Ultra-Crisp Graphite'}
+                className="inline-flex rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7]"
+              >
+                {darkTheme ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
               {activeProject && (
                 <>
                   <button type="button" onClick={handleExportCsv} title="Export CSV" className="hidden rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7] sm:inline-flex"><Download className="h-4 w-4" /></button>
@@ -1244,6 +1349,192 @@ export default function App() {
 
           {activeNav === 'calendar' && <CalendarPanel tasks={projectTasks} onSelectTask={(t) => setSelectedTaskId(t.id)} />}
 
+          {activeNav === 'table' && activeProject && (
+            <ListTableView
+              tasks={projectTasks}
+              columns={columns}
+              members={members}
+              sprints={sprints}
+              onSelectTask={(t) => setSelectedTaskId(t.id)}
+              onUpdateTask={handleUpdateTask}
+              onDuplicateTask={async (taskId) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/tasks/${taskId}/duplicate`, { method: 'POST' })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                } else {
+                  const orig = tasks.find((t) => t.id === taskId)
+                  if (orig) {
+                    setTasks((prev) => [
+                      ...prev,
+                      { ...orig, id: `dup-${Date.now()}`, title: `${orig.title} (Copy)` },
+                    ])
+                  }
+                }
+              }}
+              onBulkAction={async (taskIds, action, value) => {
+                if (authMode === 'api') {
+                  const payload: Record<string, unknown> = {
+                    task_ids: taskIds.map((id) => Number(id)),
+                    action,
+                  }
+                  if (action === 'move_column' && value) payload.column_id = Number(value)
+                  if (action === 'set_priority' && value) payload.priority = value
+                  if (action === 'assign_sprint') payload.sprint_id = value ? Number(value) : null
+                  await apiRequest(`/projects/${activeProject.id}/tasks/bulk`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                  })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                } else if (action === 'archive') {
+                  setTasks((prev) => prev.filter((t) => !taskIds.includes(t.id)))
+                } else if (action === 'move_column' && value) {
+                  setTasks((prev) => prev.map((t) => (taskIds.includes(t.id) ? { ...t, columnId: value } : t)))
+                } else if (action === 'set_priority' && value) {
+                  setTasks((prev) =>
+                    prev.map((t) => (taskIds.includes(t.id) ? { ...t, priority: value as Task['priority'] } : t)),
+                  )
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'docs' && activeProject && (
+            <DocsWikiPanel
+              docs={docs}
+              onCreate={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/projects/${activeProject.id}/docs`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadSuiteDataFromApi(activeProject.id, activeWorkspaceId)
+                } else {
+                  setDocs((prev) => [
+                    {
+                      id: Date.now(),
+                      project_id: Number(activeProject.id) || 1,
+                      title: payload.title,
+                      category: payload.category,
+                      content: payload.content,
+                      author_name: currentUserName,
+                      updated_at: new Date().toISOString(),
+                    },
+                    ...prev,
+                  ])
+                }
+              }}
+              onUpdate={async (id, payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/docs/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+                  await loadSuiteDataFromApi(activeProject.id, activeWorkspaceId)
+                } else {
+                  setDocs((prev) =>
+                    prev.map((d) => (d.id === id ? { ...d, ...payload, updated_at: new Date().toISOString() } : d)),
+                  )
+                }
+              }}
+              onDelete={async (id) => {
+                setDocs((prev) => prev.filter((d) => d.id !== id))
+                if (authMode === 'api') {
+                  await apiRequest(`/docs/${id}`, { method: 'DELETE' }).catch(() => {})
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'workload' && (
+            <WorkloadBurndownPanel data={suiteAnalytics} />
+          )}
+
+          {activeNav === 'releases' && activeProject && (
+            <ReleasesPanel
+              releases={releases}
+              canManage={canManageTeam}
+              onCreate={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/projects/${activeProject.id}/releases`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadSuiteDataFromApi(activeProject.id, activeWorkspaceId)
+                } else {
+                  setReleases((prev) => [
+                    {
+                      id: Date.now(),
+                      project_id: Number(activeProject.id) || 1,
+                      name: payload.name,
+                      status: 'planned',
+                      release_date: payload.release_date ?? null,
+                      notes: payload.notes ?? null,
+                      task_count: 0,
+                    },
+                    ...prev,
+                  ])
+                }
+              }}
+              onToggleStatus={async (r) => {
+                const nextStatus = r.status === 'released' ? 'planned' : 'released'
+                setReleases((prev) => prev.map((item) => (item.id === r.id ? { ...item, status: nextStatus } : item)))
+                if (authMode === 'api') {
+                  await apiRequest(`/releases/${r.id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) }).catch(() => {})
+                }
+              }}
+              onDelete={async (id) => {
+                setReleases((prev) => prev.filter((r) => r.id !== id))
+                if (authMode === 'api') {
+                  await apiRequest(`/releases/${id}`, { method: 'DELETE' }).catch(() => {})
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'webhooks' && activeProject && (
+            <WebhooksIntakePanel
+              webhooks={webhooks}
+              intakeForms={intakeForms}
+              canManage={canManageTeam}
+              onCreateWebhook={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/workspaces/${activeWorkspaceId}/webhooks`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadSuiteDataFromApi(activeProject.id, activeWorkspaceId)
+                } else {
+                  setWebhooks((prev) => [{ id: Date.now(), ...payload, is_active: true }, ...prev])
+                }
+              }}
+              onDeleteWebhook={async (id) => {
+                setWebhooks((prev) => prev.filter((w) => w.id !== id))
+                if (authMode === 'api') await apiRequest(`/webhooks/${id}`, { method: 'DELETE' }).catch(() => {})
+              }}
+              onCreateIntake={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/projects/${activeProject.id}/intake-forms`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadSuiteDataFromApi(activeProject.id, activeWorkspaceId)
+                } else {
+                  setIntakeForms((prev) => [
+                    { id: Date.now(), project_id: 1, token: 'demo-token', title: payload.title, is_active: true },
+                    ...prev,
+                  ])
+                }
+              }}
+              onDeleteIntake={async (id) => {
+                setIntakeForms((prev) => prev.filter((f) => f.id !== id))
+                if (authMode === 'api') await apiRequest(`/intake-forms/${id}`, { method: 'DELETE' }).catch(() => {})
+              }}
+              onImportCsv={async (csvText) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/projects/${activeProject.id}/import-csv`, {
+                    method: 'POST',
+                    body: JSON.stringify({ csv_text: csvText }),
+                  })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onCreateFromTemplate={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/workspaces/${activeWorkspaceId}/projects/from-template`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                  })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+            />
+          )}
+
           {activeNav === 'files' && (
             <FileHubPanel
               files={projectFiles}
@@ -1490,6 +1781,28 @@ export default function App() {
             await apiRequest(`/labels/${labelId}`, { method: 'DELETE' })
             await loadWorkspaceMetaFromApi(activeWorkspaceId)
           }
+        }}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        tasks={projectTasks}
+        projects={workspaceProjects}
+        darkTheme={darkTheme}
+        onToggleTheme={() => setDarkTheme((prev) => !prev)}
+        onNavigate={(nav) => setActiveNav(nav)}
+        onSelectProject={async (project) => {
+          setActiveProjectId(project.id)
+          setActiveNav('board')
+          if (authMode === 'api') await loadBoardFromApi(project.id, project.key)
+        }}
+        onSelectTask={(task) => setSelectedTaskId(task.id)}
+        onCreateTask={() => {
+          if (!activeProject) return
+          setActiveNav('board')
+          const todoCol = columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
+          if (todoCol) handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
         }}
       />
 

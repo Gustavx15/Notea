@@ -7,11 +7,13 @@ use App\Http\Controllers\Api\CollaborationController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\OpsController;
 use App\Http\Controllers\Api\PlanningController;
+use App\Http\Controllers\Api\SuiteController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['status' => 'ok', 'app' => 'Zanz API']));
+Route::post('/intake/{token}', [SuiteController::class, 'publicIntakeSubmit']);
 
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
@@ -28,11 +30,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/workspaces', [WorkspaceController::class, 'store']);
     Route::get('/workspaces/{workspace}/projects', [WorkspaceController::class, 'projects']);
     Route::post('/workspaces/{workspace}/projects', [WorkspaceController::class, 'storeProject']);
+    Route::post('/workspaces/{workspace}/projects/from-template', [SuiteController::class, 'createFromTemplate']);
     Route::get('/workspaces/{workspace}/members', [WorkspaceController::class, 'members']);
     Route::get('/workspaces/{workspace}/labels', [WorkspaceController::class, 'labels']);
     Route::post('/workspaces/{workspace}/labels', [PlanningController::class, 'storeLabel']);
     Route::get('/workspaces/{workspace}/activities', [WorkspaceController::class, 'activities']);
     Route::get('/workspaces/{workspace}/analytics', [AnalyticsController::class, 'summary']);
+    Route::get('/workspaces/{workspace}/search', [SuiteController::class, 'globalSearch']);
 
     Route::get('/workspaces/{workspace}/invitations', [MemberController::class, 'invitations']);
     Route::post('/workspaces/{workspace}/invitations', [MemberController::class, 'invite']);
@@ -45,6 +49,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/automations/{automation}', [OpsController::class, 'updateAutomation']);
     Route::delete('/automations/{automation}', [OpsController::class, 'destroyAutomation']);
     Route::get('/workspaces/{workspace}/audit-logs', [OpsController::class, 'auditLogs']);
+
+    Route::get('/workspaces/{workspace}/webhooks', [SuiteController::class, 'indexWebhooks']);
+    Route::post('/workspaces/{workspace}/webhooks', [SuiteController::class, 'storeWebhook']);
+    Route::patch('/webhooks/{webhook}', [SuiteController::class, 'updateWebhook']);
+    Route::delete('/webhooks/{webhook}', [SuiteController::class, 'destroyWebhook']);
 
     Route::patch('/labels/{label}', [PlanningController::class, 'updateLabel']);
     Route::delete('/labels/{label}', [PlanningController::class, 'destroyLabel']);
@@ -69,13 +78,39 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/milestones/{milestone}', [CollaborationController::class, 'updateMilestone']);
     Route::delete('/milestones/{milestone}', [CollaborationController::class, 'destroyMilestone']);
 
+    Route::get('/projects/{project}/docs', [SuiteController::class, 'indexDocs']);
+    Route::post('/projects/{project}/docs', [SuiteController::class, 'storeDoc']);
+    Route::patch('/docs/{doc}', [SuiteController::class, 'updateDoc']);
+    Route::delete('/docs/{doc}', [SuiteController::class, 'destroyDoc']);
+
+    Route::get('/projects/{project}/custom-fields', [SuiteController::class, 'indexCustomFields']);
+    Route::post('/projects/{project}/custom-fields', [SuiteController::class, 'storeCustomField']);
+    Route::delete('/custom-fields/{customField}', [SuiteController::class, 'destroyCustomField']);
+
+    Route::get('/projects/{project}/saved-views', [SuiteController::class, 'indexSavedViews']);
+    Route::post('/projects/{project}/saved-views', [SuiteController::class, 'storeSavedView']);
+    Route::delete('/saved-views/{savedView}', [SuiteController::class, 'destroySavedView']);
+
+    Route::get('/projects/{project}/releases', [SuiteController::class, 'indexReleases']);
+    Route::post('/projects/{project}/releases', [SuiteController::class, 'storeRelease']);
+    Route::patch('/releases/{release}', [SuiteController::class, 'updateRelease']);
+    Route::delete('/releases/{release}', [SuiteController::class, 'destroyRelease']);
+
+    Route::get('/projects/{project}/intake-forms', [SuiteController::class, 'indexIntakeForms']);
+    Route::post('/projects/{project}/intake-forms', [SuiteController::class, 'storeIntakeForm']);
+    Route::delete('/intake-forms/{intakeForm}', [SuiteController::class, 'destroyIntakeForm']);
+
+    Route::get('/projects/{project}/suite-analytics', [SuiteController::class, 'suiteAnalytics']);
     Route::get('/projects/{project}/attachments', [CollaborationController::class, 'projectAttachments']);
     Route::get('/projects/{project}/trash', [PlanningController::class, 'trashedTasks']);
     Route::get('/projects/{project}/export-csv', [OpsController::class, 'exportTasksCsv']);
+    Route::post('/projects/{project}/import-csv', [SuiteController::class, 'importTasksCsv']);
+    Route::post('/projects/{project}/tasks/bulk', [SuiteController::class, 'bulkUpdateTasks']);
 
     Route::post('/projects/{project}/tasks', [TaskController::class, 'store']);
     Route::patch('/tasks/{task}', [TaskController::class, 'update']);
     Route::patch('/tasks/{task}/move', [TaskController::class, 'move']);
+    Route::post('/tasks/{task}/duplicate', [SuiteController::class, 'duplicateTask']);
     Route::delete('/tasks/{task}', [TaskController::class, 'destroy']);
     Route::post('/tasks/{taskId}/restore', [PlanningController::class, 'restoreTask']);
     Route::delete('/tasks/{taskId}/force', [PlanningController::class, 'forceDeleteTask']);

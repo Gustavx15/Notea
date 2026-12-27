@@ -4,13 +4,18 @@ export type IssueType = 'epic' | 'story' | 'task' | 'bug'
 export type NavSection =
   | 'overview'
   | 'board'
+  | 'table'
   | 'backlog'
   | 'my_tasks'
   | 'timeline'
   | 'calendar'
+  | 'docs'
   | 'files'
+  | 'workload'
+  | 'releases'
   | 'archive'
   | 'automations'
+  | 'webhooks'
   | 'admin'
   | 'team'
   | 'notifications'
@@ -58,14 +63,20 @@ export interface Task {
   id: string
   taskKey: string
   projectId: string
+  parentId?: string | null
   columnId: string
   title: string
   description: string
   priority: TaskPriority
+  coverColor?: string | null
   issueType?: IssueType
   storyPoints?: number | null
   sprintId?: string | null
   milestoneId?: string | null
+  versionTag?: string | null
+  prUrl?: string | null
+  recurrenceRule?: string | null
+  customFields?: Record<string, string> | null
   completedAt?: string | null
   assigneeIds: string[]
   labelIds: string[]
@@ -163,6 +174,74 @@ export interface ProjectAttachment {
   file_size: number
   uploaded_by: string
   created_at: string
+}
+
+export interface DocItem {
+  id: number
+  project_id: number
+  title: string
+  category: string
+  content: string
+  author_name: string
+  updated_at: string
+}
+
+export interface ReleaseItem {
+  id: number
+  project_id: number
+  name: string
+  status: 'planned' | 'released'
+  release_date?: string | null
+  notes?: string | null
+  task_count?: number
+}
+
+export interface WebhookEndpoint {
+  id: number
+  name: string
+  target_url: string
+  event_type: 'all' | 'task_created' | 'task_moved_to_done' | 'comment_added'
+  is_active: boolean
+}
+
+export interface IntakeForm {
+  id: number
+  project_id: number
+  token: string
+  title: string
+  description?: string | null
+  is_active: boolean
+}
+
+export interface SavedView {
+  id: number
+  name: string
+  filters: Record<string, string>
+}
+
+export interface SuiteAnalytics {
+  workload: {
+    user_id: number
+    name: string
+    open_tasks: number
+    done_tasks: number
+    story_points: number
+    urgent_count: number
+  }[]
+  epics: {
+    id: number
+    task_key: string
+    title: string
+    children_total: number
+    children_done: number
+    progress_pct: number
+  }[]
+  burndown: {
+    sprint_name: string
+    total_points: number
+    remaining_points: number
+    series: { day: string; ideal: number; actual: number }[]
+  }
 }
 
 export interface Project {
