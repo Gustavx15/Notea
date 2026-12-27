@@ -1,12 +1,20 @@
 export type WorkspaceRole = 'owner' | 'project_manager' | 'member'
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
+export type IssueType = 'epic' | 'story' | 'task' | 'bug'
 export type NavSection =
   | 'overview'
   | 'board'
+  | 'backlog'
   | 'my_tasks'
   | 'timeline'
+  | 'calendar'
+  | 'files'
+  | 'archive'
+  | 'automations'
+  | 'admin'
   | 'team'
   | 'notifications'
+  | 'settings'
 
 export interface Member {
   id: string
@@ -33,6 +41,7 @@ export interface Subtask {
 export interface Comment {
   id: string
   authorId: string
+  parentId?: string | null
   body: string
   createdAt: string
 }
@@ -53,6 +62,11 @@ export interface Task {
   title: string
   description: string
   priority: TaskPriority
+  issueType?: IssueType
+  storyPoints?: number | null
+  sprintId?: string | null
+  milestoneId?: string | null
+  completedAt?: string | null
   assigneeIds: string[]
   labelIds: string[]
   subtasks: Subtask[]
@@ -67,6 +81,88 @@ export interface Column {
   name: string
   color: string
   position: number
+  wipLimit?: number | null
+}
+
+export interface BoardSummary {
+  id: number
+  name: string
+  is_default: boolean
+}
+
+export interface Sprint {
+  id: number
+  project_id: number
+  name: string
+  goal?: string | null
+  status: 'planned' | 'active' | 'completed'
+  start_date?: string | null
+  end_date?: string | null
+}
+
+export interface Milestone {
+  id: number
+  project_id: number
+  title: string
+  description?: string | null
+  due_date?: string | null
+  status: 'pending' | 'reached'
+}
+
+export interface Dependency {
+  id: number
+  task_id: number
+  depends_on_task_id: number
+  type: 'blocks' | 'relates_to'
+  target_key: string
+  target_title: string
+}
+
+export interface TimeEntry {
+  id: number
+  user_name: string
+  started_at: string
+  ended_at?: string | null
+  duration_minutes: number
+  note?: string | null
+}
+
+export interface AutomationRule {
+  id: number
+  name: string
+  trigger_event: 'task_moved_to_done' | 'task_moved' | 'task_created'
+  action_type: 'notify_assignees' | 'log_activity'
+  is_active: boolean
+}
+
+export interface AuditLogEntry {
+  id: number
+  event: string
+  actor_name: string
+  target_type?: string | null
+  target_id?: number | null
+  created_at: string
+}
+
+export interface TrashedTask {
+  id: number
+  task_key: string
+  title: string
+  priority: TaskPriority
+  issue_type?: IssueType
+  deleted_at: string
+}
+
+export interface ProjectAttachment {
+  id: number
+  task_id: number | null
+  task_key?: string | null
+  task_title?: string | null
+  file_name: string
+  mime_type: string
+  file_size: number
+  uploaded_by: string
+  created_at: string
 }
 
 export interface Project {

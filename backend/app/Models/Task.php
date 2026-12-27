@@ -17,15 +17,19 @@ class Task extends Model
         'board_id',
         'column_id',
         'milestone_id',
+        'sprint_id',
         'task_number',
         'title',
         'description',
         'priority',
+        'issue_type',
         'status',
         'start_date',
         'due_date',
         'position',
+        'completed_at',
         'estimated_minutes',
+        'story_points',
         'created_by',
     ];
 
@@ -34,6 +38,7 @@ class Task extends Model
         return [
             'start_date' => 'date',
             'due_date' => 'date',
+            'completed_at' => 'datetime',
         ];
     }
 
@@ -55,6 +60,11 @@ class Task extends Model
     public function milestone(): BelongsTo
     {
         return $this->belongsTo(Milestone::class);
+    }
+
+    public function sprint(): BelongsTo
+    {
+        return $this->belongsTo(Sprint::class);
     }
 
     public function creator(): BelongsTo
@@ -86,5 +96,15 @@ class Task extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(Activity::class)->latest('created_at');
+    }
+
+    public function dependencies(): HasMany
+    {
+        return $this->hasMany(Dependency::class);
+    }
+
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(TimeEntry::class)->latest('started_at');
     }
 }

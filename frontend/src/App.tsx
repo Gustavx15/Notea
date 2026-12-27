@@ -1,24 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  Archive,
   Bell,
+  CalendarDays,
   CalendarRange,
   ChevronDown,
+  Download,
   FolderKanban,
+  Layers,
   LayoutDashboard,
   ListTodo,
   LogOut,
   Menu,
+  Paperclip,
   Plus,
   Search,
+  Settings,
+  Shield,
+  SlidersHorizontal,
   Users,
   X,
+  Zap,
 } from 'lucide-react'
 import { AnalyticsPanel, type WorkspaceAnalytics } from './components/AnalyticsPanel'
 import { AuthView, type AuthUser } from './components/AuthView'
+import { BacklogSprintPanel } from './components/BacklogSprintPanel'
+import { BoardSettingsModal } from './components/BoardSettingsModal'
+import { CalendarPanel } from './components/CalendarPanel'
 import { CreateModal } from './components/CreateModal'
+import { FileHubPanel } from './components/FileHubPanel'
 import { KanbanBoard } from './components/KanbanBoard'
+import {
+  AdminAuditPanel,
+  ArchivePanel,
+  AutomationsPanel,
+  ProfileSettingsPanel,
+} from './components/OpsPanels'
 import { TaskDrawer, type TaskAttachment } from './components/TaskDrawer'
 import { TeamPanel, type PendingInvitation } from './components/TeamPanel'
+import { TimelineGanttPanel } from './components/TimelineGanttPanel'
 import {
   COLUMNS,
   INITIAL_ACTIVITIES,
@@ -34,12 +54,21 @@ import { getEcho } from './lib/echo'
 import type {
   Activity,
   AppNotification,
+  AuditLogEntry,
+  AutomationRule,
+  BoardSummary,
   Column,
+  Dependency,
   Label,
   Member,
+  Milestone,
   NavSection,
   Project,
+  ProjectAttachment,
+  Sprint,
   Task,
+  TimeEntry,
+  TrashedTask,
   Workspace,
   WorkspaceRole,
 } from './types'
@@ -56,10 +85,17 @@ const AVATAR_PALETTE = [
 const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'board', label: 'Kanban Board', icon: FolderKanban },
+  { id: 'backlog', label: 'Backlog & Sprint', icon: Layers },
   { id: 'my_tasks', label: 'My Tasks', icon: ListTodo },
-  { id: 'timeline', label: 'Timeline', icon: CalendarRange },
+  { id: 'timeline', label: 'Timeline / Gantt', icon: CalendarRange },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'files', label: 'File Hub', icon: Paperclip },
+  { id: 'archive', label: 'Archive / Trash', icon: Archive },
+  { id: 'automations', label: 'Automations', icon: Zap },
   { id: 'team', label: 'Team & Roles', icon: Users },
+  { id: 'admin', label: 'Audit Logs', icon: Shield },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ]
 
 function formatDate(iso: string) {
@@ -144,27 +180,34 @@ interface ApiTask {
   task_number: number
   project_id: number
   column_id: number
+  milestone_id?: number | null
+  sprint_id?: number | null
   title: string
   description?: string | null
   priority: Task['priority']
+  issue_type?: Task['issueType']
+  story_points?: number | null
   start_date?: string | null
   due_date?: string | null
+  completed_at?: string | null
   position: number
   assignees?: { id: number; name: string; email: string }[]
   labels?: { id: number; name: string; color: string }[]
   subtasks?: { id: number; title: string; is_completed: boolean }[]
-  comments?: { id: number; user_id: number; body: string; created_at: string; author?: { id: number; name: string } }[]
+  comments?: { id: number; user_id: number; parent_id?: number | null; body: string; created_at: string }[]
 }
 
 interface ApiBoardResponse {
   project: ApiProject
   board: {
     id: number
+    name?: string
     columns: {
       id: number
       name: string
       color: string
       position: number
+      wip_limit?: number | null
       tasks: ApiTask[]
     }[]
   }
@@ -176,6 +219,8 @@ export default function App() {
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>(WORKSPACES)
   const [projects, setProjects] = useState<Project[]>(PROJECTS)
+  const [boards, setBoards] = useState<BoardSummary[]>([])
+  const [activeBoardId, setActiveBoardId] = useState<number | null>(null)
   const [columns, setColumns] = useState<Column[]>(COLUMNS)
   const [members, setMembers] = useState<Member[]>(MEMBERS)
   const [labels, setLabels] = useState<Label[]>(LABELS)
@@ -185,27 +230,44 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavSection>('board')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [createModalType, setCreateModalType] = useState<'workspace' | 'project' | null>(null)
+  const [boardSettingsOpen, setBoardSettingsOpen] = useState(false)
 
   const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS)
   const [activities, setActivities] = useState<Activity[]>(INITIAL_ACTIVITIES)
-  const [notifications, setNotifications] =
-    useState<AppNotification[]>(INITIAL_NOTIFICATIONS)
+  const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS)
   const [analytics, setAnalytics] = useState<WorkspaceAnalytics | null>(null)
   const [invitations, setInvitations] = useState<PendingInvitation[]>([])
+  const [sprints, setSprints] = useState<Sprint[]>([])
+  const [milestones, setMilestones] = useState<Milestone[]>([])
+  const [projectFiles, setProjectFiles] = useState<ProjectAttachment[]>([])
+  const [trashedTasks, setTrashedTasks] = useState<TrashedTask[]>([])
+  const [automations, setAutomations] = useState<AutomationRule[]>([])
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([])
+  const [systemStats, setSystemStats] = useState<{ total_users: number; total_workspaces: number; total_projects: number; total_tasks: number } | null>(null)
+
   const [attachments, setAttachments] = useState<TaskAttachment[]>([])
+  const [dependencies, setDependencies] = useState<Dependency[]>([])
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([])
+  const [totalMinutes, setTotalMinutes] = useState(0)
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
+
   const [searchQuery, setSearchQuery] = useState('')
-  const [priorityFilter, setPriorityFilter] = useState<string>('all')
+  const [priorityFilter, setPriorityFilter] = useState('all')
+  const [issueTypeFilter, setIssueTypeFilter] = useState('all')
+  const [assigneeFilter, setAssigneeFilter] = useState('all')
+  const [labelFilter, setLabelFilter] = useState('all')
+  const [sprintFilter, setSprintFilter] = useState('all')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
   const loadWorkspaceMetaFromApi = useCallback(async (workspaceId: string) => {
-    const [membersRes, labelsRes, activitiesRes, notifRes, invRes, analyticsRes] = await Promise.all([
+    const [membersRes, labelsRes, activitiesRes, notifRes, invRes, analyticsRes, autoRes] = await Promise.all([
       apiRequest<{ data: ApiMember[] }>(`/workspaces/${workspaceId}/members`),
       apiRequest<{ data: ApiLabel[] }>(`/workspaces/${workspaceId}/labels`),
       apiRequest<{ data: ApiActivity[] }>(`/workspaces/${workspaceId}/activities`),
       apiRequest<{ data: ApiNotification[] }>('/notifications'),
       apiRequest<{ data: PendingInvitation[] }>(`/workspaces/${workspaceId}/invitations`),
       apiRequest<{ data: WorkspaceAnalytics }>(`/workspaces/${workspaceId}/analytics`),
+      apiRequest<{ data: AutomationRule[] }>(`/workspaces/${workspaceId}/automations`).catch(() => ({ data: [] })),
     ])
 
     setMembers(
@@ -219,15 +281,7 @@ export default function App() {
         title: m.role === 'owner' ? 'Workspace Owner' : m.role === 'project_manager' ? 'Project Manager' : 'Member',
       })),
     )
-
-    setLabels(
-      labelsRes.data.map((l) => ({
-        id: String(l.id),
-        name: l.name,
-        color: l.color,
-      })),
-    )
-
+    setLabels(labelsRes.data.map((l) => ({ id: String(l.id), name: l.name, color: l.color })))
     setActivities(
       activitiesRes.data.map((a) => ({
         id: String(a.id),
@@ -237,7 +291,6 @@ export default function App() {
         createdAt: formatRelative(a.created_at),
       })),
     )
-
     setNotifications(
       notifRes.data.map((n) => ({
         id: String(n.id),
@@ -247,19 +300,45 @@ export default function App() {
         read: Boolean(n.read_at),
       })),
     )
-
     setInvitations(invRes.data)
     setAnalytics(analyticsRes.data)
+    setAutomations(autoRes.data)
+
+    apiRequest<{ data: AuditLogEntry[]; system: typeof systemStats }>(`/workspaces/${workspaceId}/audit-logs`)
+      .then((res) => {
+        setAuditLogs(res.data)
+        setSystemStats(res.system)
+      })
+      .catch(() => {})
   }, [])
 
-  const loadBoardFromApi = useCallback(async (projectId: string, projectKey: string) => {
-    const res = await apiRequest<ApiBoardResponse>(`/projects/${projectId}/board`)
-    const nextColumns: Column[] = res.board.columns.map((c) => ({
-      id: String(c.id),
-      name: c.name,
-      color: c.color,
-      position: c.position,
-    }))
+  const loadBoardFromApi = useCallback(async (projectId: string, projectKey: string, boardId?: number | null) => {
+    const query = boardId ? `?board_id=${boardId}` : ''
+    const [res, boardsRes, sprintRes, mileRes, filesRes, trashRes] = await Promise.all([
+      apiRequest<ApiBoardResponse>(`/projects/${projectId}/board${query}`),
+      apiRequest<{ data: BoardSummary[] }>(`/projects/${projectId}/boards`).catch(() => ({ data: [] })),
+      apiRequest<{ data: Sprint[] }>(`/projects/${projectId}/sprints`).catch(() => ({ data: [] })),
+      apiRequest<{ data: Milestone[] }>(`/projects/${projectId}/milestones`).catch(() => ({ data: [] })),
+      apiRequest<{ data: ProjectAttachment[] }>(`/projects/${projectId}/attachments`).catch(() => ({ data: [] })),
+      apiRequest<{ data: TrashedTask[] }>(`/projects/${projectId}/trash`).catch(() => ({ data: [] })),
+    ])
+
+    setActiveBoardId(res.board.id)
+    setBoards(boardsRes.data)
+    setSprints(sprintRes.data)
+    setMilestones(mileRes.data)
+    setProjectFiles(filesRes.data)
+    setTrashedTasks(trashRes.data)
+
+    setColumns(
+      res.board.columns.map((c) => ({
+        id: String(c.id),
+        name: c.name,
+        color: c.color,
+        position: c.position,
+        wipLimit: c.wip_limit ?? null,
+      })),
+    )
 
     const nextTasks: Task[] = []
     res.board.columns.forEach((col) => {
@@ -272,6 +351,11 @@ export default function App() {
           title: t.title,
           description: t.description ?? '',
           priority: t.priority,
+          issueType: t.issue_type ?? 'task',
+          storyPoints: t.story_points ?? null,
+          sprintId: t.sprint_id ? String(t.sprint_id) : null,
+          milestoneId: t.milestone_id ? String(t.milestone_id) : null,
+          completedAt: t.completed_at ?? null,
           assigneeIds: (t.assignees ?? []).map((u) => String(u.id)),
           labelIds: (t.labels ?? []).map((l) => String(l.id)),
           subtasks: (t.subtasks ?? []).map((s) => ({
@@ -282,6 +366,7 @@ export default function App() {
           comments: (t.comments ?? []).map((c) => ({
             id: String(c.id),
             authorId: String(c.user_id),
+            parentId: c.parent_id ? String(c.parent_id) : null,
             body: c.body,
             createdAt: formatRelative(c.created_at),
           })),
@@ -291,8 +376,6 @@ export default function App() {
         })
       })
     })
-
-    setColumns(nextColumns)
     setTasks(nextTasks)
   }, [])
 
@@ -305,13 +388,11 @@ export default function App() {
       plan: 'Live API',
       memberCount: w.members_count ?? 1,
     }))
-
     if (mappedWs.length === 0) return
 
     setWorkspaces(mappedWs)
     const firstWs = mappedWs[0]
     setActiveWorkspaceId(firstWs.id)
-
     await loadWorkspaceMetaFromApi(firstWs.id)
 
     const projRes = await apiRequest<{ data: ApiProject[] }>(`/workspaces/${firstWs.id}/projects`)
@@ -324,7 +405,6 @@ export default function App() {
       status: p.status,
       color: p.color,
     }))
-
     setProjects(mappedProj)
     if (mappedProj.length > 0) {
       setActiveProjectId(mappedProj[0].id)
@@ -340,7 +420,6 @@ export default function App() {
       setAuthMode('login')
       return
     }
-
     apiRequest<{ user: AuthUser }>('/auth/me')
       .then(async (res) => {
         setAuthUser(res.user)
@@ -357,45 +436,44 @@ export default function App() {
     () => projects.filter((p) => p.workspaceId === activeWorkspaceId),
     [projects, activeWorkspaceId],
   )
-
-  const activeWorkspace =
-    workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]
-
-  const activeProject =
-    workspaceProjects.find((p) => p.id === activeProjectId) ??
-    workspaceProjects[0] ??
-    null
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0]
+  const activeProject = workspaceProjects.find((p) => p.id === activeProjectId) ?? workspaceProjects[0] ?? null
 
   useEffect(() => {
     if (authMode !== 'api' || !activeProject) return
     const echo = getEcho()
     if (!echo) return
-
     const channelName = `project.${activeProject.id}`
     const channel = echo.channel(channelName)
     channel.listen('.board.updated', () => {
-      loadBoardFromApi(activeProject.id, activeProject.key).catch(() => {})
+      loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId).catch(() => {})
       loadWorkspaceMetaFromApi(activeWorkspaceId).catch(() => {})
     })
-
     return () => {
       echo.leave(channelName)
     }
-  }, [authMode, activeProject, activeWorkspaceId, loadBoardFromApi, loadWorkspaceMetaFromApi])
+  }, [authMode, activeProject, activeBoardId, activeWorkspaceId, loadBoardFromApi, loadWorkspaceMetaFromApi])
 
   useEffect(() => {
     if (authMode !== 'api' || !selectedTaskId) {
       setAttachments([])
+      setDependencies([])
+      setTimeEntries([])
+      setTotalMinutes(0)
       return
     }
     let cancelled = false
-    apiRequest<{ data: TaskAttachment[] }>(`/tasks/${selectedTaskId}/attachments`)
-      .then((res) => {
-        if (!cancelled) setAttachments(res.data)
-      })
-      .catch(() => {
-        if (!cancelled) setAttachments([])
-      })
+    Promise.all([
+      apiRequest<{ data: TaskAttachment[] }>(`/tasks/${selectedTaskId}/attachments`).catch(() => ({ data: [] })),
+      apiRequest<{ data: Dependency[] }>(`/tasks/${selectedTaskId}/dependencies`).catch(() => ({ data: [] })),
+      apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${selectedTaskId}/time-entries`).catch(() => ({ data: [], total_minutes: 0 })),
+    ]).then(([attRes, depRes, timeRes]) => {
+      if (cancelled) return
+      setAttachments(attRes.data)
+      setDependencies(depRes.data)
+      setTimeEntries(timeRes.data)
+      setTotalMinutes(timeRes.total_minutes ?? 0)
+    })
     return () => {
       cancelled = true
     }
@@ -414,28 +492,22 @@ export default function App() {
     return tasks.filter((t) => {
       if (t.projectId !== activeProject.id) return false
       if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false
+      if (issueTypeFilter !== 'all' && (t.issueType ?? 'task') !== issueTypeFilter) return false
+      if (assigneeFilter !== 'all' && !t.assigneeIds.includes(assigneeFilter)) return false
+      if (labelFilter !== 'all' && !t.labelIds.includes(labelFilter)) return false
+      if (sprintFilter === 'backlog' && t.sprintId) return false
+      if (sprintFilter !== 'all' && sprintFilter !== 'backlog' && t.sprintId !== sprintFilter) return false
       if (!q) return true
-      return (
-        t.title.toLowerCase().includes(q) ||
-        t.taskKey.toLowerCase().includes(q)
-      )
+      return t.title.toLowerCase().includes(q) || t.taskKey.toLowerCase().includes(q)
     })
-  }, [tasks, activeProject, searchQuery, priorityFilter])
+  }, [tasks, activeProject, searchQuery, priorityFilter, issueTypeFilter, assigneeFilter, labelFilter, sprintFilter])
 
-  const selectedTask = selectedTaskId
-    ? tasks.find((t) => t.id === selectedTaskId) ?? null
-    : null
-
+  const selectedTask = selectedTaskId ? tasks.find((t) => t.id === selectedTaskId) ?? null : null
   const unreadCount = notifications.filter((n) => !n.read).length
-  const totalInProject = activeProject
-    ? tasks.filter((t) => t.projectId === activeProject.id).length
-    : 0
+  const totalInProject = activeProject ? tasks.filter((t) => t.projectId === activeProject.id).length : 0
   const doneColumnId = columns.find((c) => c.name.toLowerCase() === 'done')?.id ?? 'col-done'
-  const doneInProject = activeProject
-    ? tasks.filter((t) => t.projectId === activeProject.id && t.columnId === doneColumnId).length
-    : 0
-  const completionPct =
-    totalInProject > 0 ? Math.round((doneInProject / totalInProject) * 100) : 0
+  const doneInProject = activeProject ? tasks.filter((t) => t.projectId === activeProject.id && t.columnId === doneColumnId).length : 0
+  const completionPct = totalInProject > 0 ? Math.round((doneInProject / totalInProject) * 100) : 0
 
   const effectiveAnalytics = useMemo<WorkspaceAnalytics>(() => {
     if (authMode === 'api' && analytics) return analytics
@@ -443,10 +515,7 @@ export default function App() {
     const wsTasks = tasks.filter((t) => wsProjectIds.has(t.projectId))
     const doneTasks = wsTasks.filter((t) => t.columnId === doneColumnId).length
     const todayIso = new Date().toISOString().slice(0, 10)
-    const overdueTasks = wsTasks.filter(
-      (t) => t.columnId !== doneColumnId && Boolean(t.dueDate) && t.dueDate < todayIso,
-    ).length
-
+    const overdueTasks = wsTasks.filter((t) => t.columnId !== doneColumnId && Boolean(t.dueDate) && t.dueDate < todayIso).length
     return {
       total_projects: workspaceProjects.length,
       total_tasks: wsTasks.length,
@@ -506,94 +575,40 @@ export default function App() {
 
   const handleCreateWorkspace = async (payload: { name: string; description: string }) => {
     if (authMode === 'api') {
-      const res = await apiRequest<{ data: ApiWorkspace }>('/workspaces', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      })
-      const created: Workspace = {
-        id: String(res.data.id),
-        name: res.data.name,
-        slug: res.data.slug,
-        plan: 'Live API',
-        memberCount: res.data.members_count ?? 1,
-      }
+      const res = await apiRequest<{ data: ApiWorkspace }>('/workspaces', { method: 'POST', body: JSON.stringify(payload) })
+      const created: Workspace = { id: String(res.data.id), name: res.data.name, slug: res.data.slug, plan: 'Live API', memberCount: res.data.members_count ?? 1 }
       setWorkspaces((prev) => [...prev, created])
       await handleWorkspaceChange(created.id)
       return
     }
-
-    const created: Workspace = {
-      id: `ws-${Date.now()}`,
-      name: payload.name,
-      slug: payload.name.toLowerCase().replace(/\s+/g, '-'),
-      plan: 'Demo',
-      memberCount: 1,
-    }
+    const created: Workspace = { id: `ws-${Date.now()}`, name: payload.name, slug: payload.name.toLowerCase().replace(/\s+/g, '-'), plan: 'Demo', memberCount: 1 }
     setWorkspaces((prev) => [...prev, created])
     setActiveWorkspaceId(created.id)
   }
 
-  const handleCreateProject = async (payload: {
-    name: string
-    key: string
-    description: string
-    color: string
-  }) => {
+  const handleCreateProject = async (payload: { name: string; key: string; description: string; color: string }) => {
     if (authMode === 'api') {
-      const res = await apiRequest<{ data: ApiProject }>(
-        `/workspaces/${activeWorkspaceId}/projects`,
-        {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        },
-      )
-      const created: Project = {
-        id: String(res.data.id),
-        workspaceId: String(res.data.workspace_id),
-        name: res.data.name,
-        key: res.data.key,
-        description: res.data.description ?? '',
-        status: res.data.status,
-        color: res.data.color,
-      }
+      const res = await apiRequest<{ data: ApiProject }>(`/workspaces/${activeWorkspaceId}/projects`, { method: 'POST', body: JSON.stringify(payload) })
+      const created: Project = { id: String(res.data.id), workspaceId: String(res.data.workspace_id), name: res.data.name, key: res.data.key, description: res.data.description ?? '', status: res.data.status, color: res.data.color }
       setProjects((prev) => [created, ...prev])
       setActiveProjectId(created.id)
       setActiveNav('board')
       await loadBoardFromApi(created.id, created.key)
       return
     }
-
-    const created: Project = {
-      id: `p-${Date.now()}`,
-      workspaceId: activeWorkspaceId,
-      name: payload.name,
-      key: payload.key,
-      description: payload.description,
-      status: 'active',
-      color: payload.color,
-    }
+    const created: Project = { id: `p-${Date.now()}`, workspaceId: activeWorkspaceId, name: payload.name, key: payload.key, description: payload.description, status: 'active', color: payload.color }
     setProjects((prev) => [created, ...prev])
     setActiveProjectId(created.id)
     setActiveNav('board')
   }
 
   const pushActivity = (action: string, taskKey?: string) => {
-    setActivities((prev) => [
-      {
-        id: `a-${Date.now()}`,
-        actorId: currentUserId,
-        action,
-        taskKey,
-        createdAt: 'Baru saja',
-      },
-      ...prev.slice(0, 14),
-    ])
+    setActivities((prev) => [{ id: `a-${Date.now()}`, actorId: currentUserId, action, taskKey, createdAt: 'Baru saja' }, ...prev.slice(0, 14)])
   }
 
   const handleMoveTask = (taskId: string, targetColumnId: string) => {
     const targetCol = columns.find((c) => c.id === targetColumnId)
     let changed = false
-
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id !== taskId) return t
@@ -604,12 +619,8 @@ export default function App() {
         return { ...t, columnId: targetColumnId }
       }),
     )
-
     if (authMode === 'api' && changed) {
-      apiRequest(`/tasks/${taskId}/move`, {
-        method: 'PATCH',
-        body: JSON.stringify({ column_id: Number(targetColumnId), position: 0 }),
-      }).catch(() => {})
+      apiRequest(`/tasks/${taskId}/move`, { method: 'PATCH', body: JSON.stringify({ column_id: Number(targetColumnId), position: 0 }) }).catch(() => {})
     }
   }
 
@@ -617,37 +628,36 @@ export default function App() {
     if (!activeProject) return
     if (authMode === 'api') {
       try {
-        await apiRequest(`/projects/${activeProject.id}/tasks`, {
-          method: 'POST',
-          body: JSON.stringify({ column_id: Number(columnId), title, priority: 'medium' }),
-        })
-        await loadBoardFromApi(activeProject.id, activeProject.key)
+        await apiRequest(`/projects/${activeProject.id}/tasks`, { method: 'POST', body: JSON.stringify({ column_id: Number(columnId), title, priority: 'medium', issue_type: 'task' }) })
+        await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
         pushActivity('membuat task baru')
       } catch {
-        // abaikan jika error sementara
+        // ignore transient error
       }
       return
     }
-
     const nextNum = 100 + tasks.length + 1
     const taskKey = `${activeProject.key}-${nextNum}`
-    const newTask: Task = {
-      id: `t-${Date.now()}`,
-      taskKey,
-      projectId: activeProject.id,
-      columnId,
-      title,
-      description: '',
-      priority: 'medium',
-      assigneeIds: [currentUserId],
-      labelIds: labels[0] ? [labels[0].id] : [],
-      subtasks: [],
-      comments: [],
-      startDate: '2026-12-27',
-      dueDate: '2027-01-03',
-      position: tasks.filter((t) => t.columnId === columnId).length,
-    }
-    setTasks((prev) => [...prev, newTask])
+    setTasks((prev) => [
+      ...prev,
+      {
+        id: `t-${Date.now()}`,
+        taskKey,
+        projectId: activeProject.id,
+        columnId,
+        title,
+        description: '',
+        priority: 'medium',
+        issueType: 'task',
+        assigneeIds: [currentUserId],
+        labelIds: labels[0] ? [labels[0].id] : [],
+        subtasks: [],
+        comments: [],
+        startDate: '2026-12-27',
+        dueDate: '2027-01-03',
+        position: tasks.filter((t) => t.columnId === columnId).length,
+      },
+    ])
     pushActivity('membuat task baru', taskKey)
   }
 
@@ -660,7 +670,12 @@ export default function App() {
           title: updated.title,
           description: updated.description,
           priority: updated.priority,
-          due_date: updated.dueDate,
+          issue_type: updated.issueType ?? 'task',
+          story_points: updated.storyPoints ?? null,
+          sprint_id: updated.sprintId ? Number(updated.sprintId) : null,
+          milestone_id: updated.milestoneId ? Number(updated.milestoneId) : null,
+          start_date: updated.startDate || null,
+          due_date: updated.dueDate || null,
           assignee_ids: updated.assigneeIds.map(Number).filter(Number.isFinite),
           label_ids: updated.labelIds.map(Number).filter(Number.isFinite),
         }),
@@ -670,213 +685,60 @@ export default function App() {
 
   const handleAddSubtask = async (taskId: string, title: string) => {
     if (authMode === 'api') {
-      try {
-        const res = await apiRequest<{ data: { id: number; title: string; is_completed: boolean } }>(
-          `/tasks/${taskId}/subtasks`,
-          {
-            method: 'POST',
-            body: JSON.stringify({ title }),
-          },
-        )
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === taskId
-              ? {
-                  ...t,
-                  subtasks: [
-                    ...t.subtasks,
-                    { id: String(res.data.id), title: res.data.title, isCompleted: res.data.is_completed },
-                  ],
-                }
-              : t,
-          ),
-        )
-      } catch {
-        // abaikan jika error
-      }
+      const res = await apiRequest<{ data: { id: number; title: string; is_completed: boolean } }>(`/tasks/${taskId}/subtasks`, { method: 'POST', body: JSON.stringify({ title }) })
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, subtasks: [...t.subtasks, { id: String(res.data.id), title: res.data.title, isCompleted: res.data.is_completed }] } : t)))
       return
     }
-
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              subtasks: [...t.subtasks, { id: `s-${Date.now()}`, title, isCompleted: false }],
-            }
-          : t,
-      ),
-    )
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, subtasks: [...t.subtasks, { id: `s-${Date.now()}`, title, isCompleted: false }] } : t)))
   }
 
   const handleToggleSubtask = (taskId: string, subtaskId: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              subtasks: t.subtasks.map((s) =>
-                s.id === subtaskId ? { ...s, isCompleted: !s.isCompleted } : s,
-              ),
-            }
-          : t,
-      ),
-    )
-    if (authMode === 'api') {
-      apiRequest(`/subtasks/${subtaskId}/toggle`, { method: 'PATCH' }).catch(() => {})
-    }
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, subtasks: t.subtasks.map((s) => (s.id === subtaskId ? { ...s, isCompleted: !s.isCompleted } : s)) } : t)))
+    if (authMode === 'api') apiRequest(`/subtasks/${subtaskId}/toggle`, { method: 'PATCH' }).catch(() => {})
   }
 
   const handleDeleteSubtask = (taskId: string, subtaskId: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId
-          ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) }
-          : t,
-      ),
-    )
-    if (authMode === 'api') {
-      apiRequest(`/subtasks/${subtaskId}`, { method: 'DELETE' }).catch(() => {})
-    }
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) } : t)))
+    if (authMode === 'api') apiRequest(`/subtasks/${subtaskId}`, { method: 'DELETE' }).catch(() => {})
   }
 
-  const handleDeleteTask = (taskId: string) => {
+  const handleDeleteTask = async (taskId: string) => {
     const target = tasks.find((t) => t.id === taskId)
     setTasks((prev) => prev.filter((t) => t.id !== taskId))
     if (selectedTaskId === taskId) setSelectedTaskId(null)
-    if (target) pushActivity('menghapus', target.taskKey)
-
-    if (authMode === 'api') {
-      apiRequest(`/tasks/${taskId}`, { method: 'DELETE' }).catch(() => {})
+    if (target) pushActivity('mengarsipkan', target.taskKey)
+    if (authMode === 'api' && activeProject) {
+      await apiRequest(`/tasks/${taskId}`, { method: 'DELETE' }).catch(() => {})
+      loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId).catch(() => {})
     }
   }
 
-  const handleAddComment = (taskId: string, body: string) => {
-    const target = tasks.find((t) => t.id === taskId)
+  const handleAddComment = (taskId: string, body: string, parentId?: string | null) => {
     setTasks((prev) =>
       prev.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              comments: [
-                ...t.comments,
-                {
-                  id: `c-${Date.now()}`,
-                  authorId: currentUserId,
-                  body,
-                  createdAt: 'Baru saja',
-                },
-              ],
-            }
-          : t,
+        t.id === taskId ? { ...t, comments: [...t.comments, { id: `c-${Date.now()}`, authorId: currentUserId, parentId: parentId ?? null, body, createdAt: 'Baru saja' }] } : t,
       ),
     )
-    if (target) pushActivity('berkomentar pada', target.taskKey)
-
     if (authMode === 'api') {
-      apiRequest(`/tasks/${taskId}/comments`, {
-        method: 'POST',
-        body: JSON.stringify({ body }),
-      }).catch(() => {})
+      apiRequest(`/tasks/${taskId}/comments`, { method: 'POST', body: JSON.stringify({ body, parent_id: parentId ? Number(parentId) : null }) }).catch(() => {})
     }
   }
 
-  const handleLogout = async () => {
-    if (authMode === 'api') {
-      try {
-        await apiRequest('/auth/logout', { method: 'POST' })
-      } catch {
-        // tetap bersihkan token lokal
-      }
-    }
-    setStoredToken(null)
-    setAuthUser(null)
-    setAuthMode('login')
+  const handleEditComment = (commentId: string, body: string) => {
+    setTasks((prev) => prev.map((t) => ({ ...t, comments: t.comments.map((c) => (c.id === commentId ? { ...c, body } : c)) })))
+    if (authMode === 'api') apiRequest(`/comments/${commentId}`, { method: 'PATCH', body: JSON.stringify({ body }) }).catch(() => {})
   }
 
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-    if (authMode === 'api') {
-      apiRequest('/notifications/read-all', { method: 'POST' }).catch(() => {})
-    }
-  }
-
-  const handleInviteMember = async (email: string, role: WorkspaceRole): Promise<string> => {
-    if (authMode === 'api') {
-      const res = await apiRequest<{ message: string }>(
-        `/workspaces/${activeWorkspaceId}/invitations`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ email, role }),
-        },
-      )
-      await loadWorkspaceMetaFromApi(activeWorkspaceId)
-      return res.message
-    }
-
-    setInvitations((prev) => [
-      {
-        id: Date.now(),
-        email,
-        role,
-        invited_by: currentUserName,
-        created_at: new Date().toISOString(),
-      },
-      ...prev,
-    ])
-    return `Undangan demo dibuat untuk ${email}.`
-  }
-
-  const handleCancelInvitation = async (invitationId: number) => {
-    if (authMode === 'api') {
-      await apiRequest(`/workspaces/${activeWorkspaceId}/invitations/${invitationId}`, {
-        method: 'DELETE',
-      })
-      await loadWorkspaceMetaFromApi(activeWorkspaceId)
-      return
-    }
-    setInvitations((prev) => prev.filter((i) => i.id !== invitationId))
-  }
-
-  const handleChangeMemberRole = async (memberId: string, role: WorkspaceRole) => {
-    setMembers((prev) =>
-      prev.map((m) => (m.id === memberId ? { ...m, role } : m)),
-    )
-    if (authMode === 'api') {
-      await apiRequest(`/workspaces/${activeWorkspaceId}/members/${memberId}/role`, {
-        method: 'PATCH',
-        body: JSON.stringify({ role }),
-      })
-      await loadWorkspaceMetaFromApi(activeWorkspaceId)
-    }
-  }
-
-  const handleRemoveMember = async (memberId: string) => {
-    setMembers((prev) => prev.filter((m) => m.id !== memberId))
-    if (authMode === 'api') {
-      await apiRequest(`/workspaces/${activeWorkspaceId}/members/${memberId}`, {
-        method: 'DELETE',
-      })
-      await loadWorkspaceMetaFromApi(activeWorkspaceId)
-    }
+  const handleDeleteComment = (commentId: string) => {
+    setTasks((prev) => prev.map((t) => ({ ...t, comments: t.comments.filter((c) => c.id !== commentId) })))
+    if (authMode === 'api') apiRequest(`/comments/${commentId}`, { method: 'DELETE' }).catch(() => {})
   }
 
   const handleUploadAttachment = async (taskId: string, file: File) => {
     if (authMode !== 'api') {
-      setAttachments((prev) => [
-        {
-          id: Date.now(),
-          file_name: file.name,
-          mime_type: file.type || 'application/octet-stream',
-          file_size: file.size,
-          uploaded_by: currentUserName,
-          created_at: new Date().toISOString(),
-        },
-        ...prev,
-      ])
+      setAttachments((prev) => [{ id: Date.now(), file_name: file.name, mime_type: file.type, file_size: file.size, uploaded_by: currentUserName, created_at: new Date().toISOString() }, ...prev])
       return
     }
-
     setUploadingAttachment(true)
     try {
       const formData = new FormData()
@@ -884,27 +746,22 @@ export default function App() {
       const token = getStoredToken()
       const res = await fetch(`/api/tasks/${taskId}/attachments`, {
         method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: formData,
       })
       if (!res.ok) return
       const payload = (await res.json()) as { data: TaskAttachment }
       setAttachments((prev) => [payload.data, ...prev])
-      loadWorkspaceMetaFromApi(activeWorkspaceId).catch(() => {})
+      if (activeProject) loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId).catch(() => {})
     } finally {
       setUploadingAttachment(false)
     }
   }
 
-  const handleDownloadAttachment = async (attachment: TaskAttachment) => {
+  const handleDownloadAttachment = async (attachment: { id: number; file_name: string }) => {
     if (authMode !== 'api') return
     const token = getStoredToken()
-    const res = await fetch(`/api/attachments/${attachment.id}/download`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
+    const res = await fetch(`/api/attachments/${attachment.id}/download`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
     if (!res.ok) return
     const blob = await res.blob()
     const url = URL.createObjectURL(blob)
@@ -919,22 +776,42 @@ export default function App() {
 
   const handleDeleteAttachment = async (attachmentId: number) => {
     setAttachments((prev) => prev.filter((a) => a.id !== attachmentId))
-    if (authMode === 'api') {
-      await apiRequest(`/attachments/${attachmentId}`, { method: 'DELETE' }).catch(() => {})
-    }
+    setProjectFiles((prev) => prev.filter((a) => a.id !== attachmentId))
+    if (authMode === 'api') await apiRequest(`/attachments/${attachmentId}`, { method: 'DELETE' }).catch(() => {})
   }
 
-  const myTasks = useMemo(
-    () => tasks.filter((t) => t.assigneeIds.includes(currentUserId)),
-    [tasks, currentUserId],
-  )
+  const handleExportCsv = async () => {
+    if (authMode !== 'api' || !activeProject) return
+    const token = getStoredToken()
+    const res = await fetch(`/api/projects/${activeProject.id}/export-csv`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!res.ok) return
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `zanz-${activeProject.key.toLowerCase()}-tasks.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleLogout = async () => {
+    if (authMode === 'api') await apiRequest('/auth/logout', { method: 'POST' }).catch(() => {})
+    setStoredToken(null)
+    setAuthUser(null)
+    setAuthMode('login')
+  }
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    if (authMode === 'api') apiRequest('/notifications/read-all', { method: 'POST' }).catch(() => {})
+  }
+
+  const myTasks = useMemo(() => tasks.filter((t) => t.assigneeIds.includes(currentUserId)), [tasks, currentUserId])
 
   if (authMode === 'checking') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">
-        Menghubungkan ke Zanz API...
-      </div>
-    )
+    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">Menghubungkan ke Zanz API...</div>
   }
 
   if (authMode === 'login') {
@@ -962,73 +839,34 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-slate-100">
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
+      {mobileMenuOpen && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setMobileMenuOpen(false)} />}
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-800/80 bg-slate-950 transition-transform lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-800/80 bg-slate-950 transition-transform lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white shadow-lg shadow-indigo-600/25">
-              Z
-            </div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white shadow-lg shadow-indigo-600/25">Z</div>
             <div>
               <p className="text-sm font-semibold tracking-tight text-white">Zanz</p>
-              <p className="text-[10px] text-slate-400">
-                {authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}
-              </p>
+              <p className="text-[10px] text-slate-400">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 lg:hidden"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <button type="button" onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 lg:hidden"><X className="h-4 w-4" /></button>
         </div>
 
         <div className="p-3">
           <div className="mb-1 flex items-center justify-between px-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Workspace
-            </span>
-            <button
-              type="button"
-              onClick={() => setCreateModalType('workspace')}
-              title="Buat Workspace Baru"
-              className="rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-indigo-300"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Workspace</span>
+            <button type="button" onClick={() => setCreateModalType('workspace')} title="Buat Workspace Baru" className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-indigo-300"><Plus className="h-3.5 w-3.5" /></button>
           </div>
           <div className="relative">
-            <select
-              value={activeWorkspace.id}
-              onChange={(e) => handleWorkspaceChange(e.target.value)}
-              className="w-full appearance-none rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 pr-8 text-sm font-medium text-slate-100 focus:border-indigo-500/60 focus:outline-none"
-            >
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name} ({ws.plan})
-                </option>
-              ))}
+            <select value={activeWorkspace.id} onChange={(e) => handleWorkspaceChange(e.target.value)} className="w-full appearance-none rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 pr-8 text-sm font-medium text-slate-100 focus:outline-none">
+              {workspaces.map((ws) => (<option key={ws.id} value={ws.id}>{ws.name} ({ws.plan})</option>))}
             </select>
             <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-          <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Menu
-          </p>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeNav === item.id
@@ -1036,81 +874,37 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  setActiveNav(item.id)
-                  setMobileMenuOpen(false)
-                }}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-indigo-600/15 text-indigo-300 ring-1 ring-indigo-500/30'
-                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-                }`}
+                onClick={() => { setActiveNav(item.id); setMobileMenuOpen(false) }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs font-medium transition ${isActive ? 'bg-indigo-600/15 text-indigo-300 ring-1 ring-indigo-500/30' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'}`}
               >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </span>
-                {item.id === 'notifications' && unreadCount > 0 && (
-                  <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                    {unreadCount}
-                  </span>
-                )}
+                <span className="flex items-center gap-2.5"><Icon className="h-3.5 w-3.5" />{item.label}</span>
+                {item.id === 'notifications' && unreadCount > 0 && <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadCount}</span>}
               </button>
             )
           })}
 
-          <div className="pt-5">
+          <div className="pt-4">
             <div className="mb-1 flex items-center justify-between px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                Projects
-              </span>
-              <button
-                type="button"
-                onClick={() => setCreateModalType('project')}
-                title="Buat Project Baru"
-                className="rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-indigo-300"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Projects</span>
+              <button type="button" onClick={() => setCreateModalType('project')} className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-indigo-300"><Plus className="h-3.5 w-3.5" /></button>
             </div>
             <div className="space-y-1">
-              {workspaceProjects.map((project) => {
-                const isActive = activeProject?.id === project.id
-                return (
-                  <button
-                    key={project.id}
-                    type="button"
-                    onClick={async () => {
-                      setActiveProjectId(project.id)
-                      setActiveNav('board')
-                      setMobileMenuOpen(false)
-                      if (authMode === 'api') {
-                        await loadBoardFromApi(project.id, project.key)
-                      }
-                    }}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${
-                      isActive
-                        ? 'bg-slate-900 font-medium text-white'
-                        : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: project.color }}
-                    />
-                    <span className="truncate">{project.name}</span>
-                  </button>
-                )
-              })}
-              {workspaceProjects.length === 0 && (
+              {workspaceProjects.map((project) => (
                 <button
+                  key={project.id}
                   type="button"
-                  onClick={() => setCreateModalType('project')}
-                  className="w-full rounded-xl border border-dashed border-slate-800 px-3 py-2 text-left text-xs text-slate-500 hover:border-indigo-500/40 hover:text-indigo-300"
+                  onClick={async () => {
+                    setActiveProjectId(project.id)
+                    setActiveNav('board')
+                    setMobileMenuOpen(false)
+                    if (authMode === 'api') await loadBoardFromApi(project.id, project.key)
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition ${activeProject?.id === project.id ? 'bg-slate-900 font-medium text-white' : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-200'}`}
                 >
-                  + Buat project pertama
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: project.color }} />
+                  <span className="truncate">{project.name}</span>
                 </button>
-              )}
+              ))}
             </div>
           </div>
         </nav>
@@ -1118,26 +912,13 @@ export default function App() {
         <div className="border-t border-slate-800/80 p-3">
           <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900/70 p-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-xs font-semibold text-white">
-                {currentUserInitials}
-              </span>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-xs font-semibold text-white">{currentUserInitials}</span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-100">
-                  {currentUserName}
-                </p>
-                <p className="truncate text-[10px] text-slate-400">
-                  {authMode === 'api' ? 'Terhubung API' : 'Demo Lokal'}
-                </p>
+                <p className="truncate text-xs font-semibold text-slate-100">{currentUserName}</p>
+                <p className="truncate text-[10px] text-slate-400">{authMode === 'api' ? 'Terhubung API' : 'Demo Lokal'}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Keluar"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-rose-300"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+            <button type="button" onClick={handleLogout} title="Keluar" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-rose-300"><LogOut className="h-4 w-4" /></button>
           </div>
         </div>
       </aside>
@@ -1145,160 +926,140 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-950/90 px-4 backdrop-blur lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+            <button type="button" onClick={() => setMobileMenuOpen(true)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 lg:hidden"><Menu className="h-5 w-5" /></button>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold text-white">
-                {activeProject ? activeProject.name : activeWorkspace.name}
-              </h1>
-              <p className="truncate text-xs text-slate-400">
-                {activeWorkspace.name}
-                {activeProject ? ` • ${activeProject.key}` : ' • Belum ada project'}
-              </p>
+              <h1 className="truncate text-base font-semibold text-white">{activeProject ? activeProject.name : activeWorkspace.name}</h1>
+              <p className="truncate text-xs text-slate-400">{activeWorkspace.name}{activeProject ? ` • ${activeProject.key}` : ''}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <div className="relative hidden sm:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              <input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari task atau kode..."
-                className="w-48 rounded-xl border border-slate-800 bg-slate-900 py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-500/60 focus:outline-none md:w-60"
-              />
+              <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-40 rounded-xl border border-slate-800 bg-slate-900 py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none md:w-52" />
             </div>
-
             {activeProject && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveNav('board')
-                  const todoCol =
-                    columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
-                  if (todoCol) {
-                    handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Task Baru</span>
-              </button>
+              <>
+                <button type="button" onClick={handleExportCsv} title="Export CSV" className="hidden rounded-xl border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 sm:inline-flex"><Download className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setBoardSettingsOpen(true)} title="Pengaturan Board, Kolom & Label" className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"><SlidersHorizontal className="h-4 w-4" /></button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveNav('board')
+                    const todoCol = columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
+                    if (todoCol) handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+                >
+                  <Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Task Baru</span>
+                </button>
+              </>
             )}
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-          {activeNav === 'board' && !activeProject && (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 px-6 py-20 text-center">
-              <FolderKanban className="mb-3 h-10 w-10 text-slate-600" />
-              <h2 className="text-base font-semibold text-white">
-                Workspace ini belum memiliki project
-              </h2>
-              <p className="mt-1 max-w-sm text-xs text-slate-400">
-                Buat project pertama untuk otomatis mendapatkan Default Board dengan 5 kolom Kanban.
-              </p>
-              <button
-                type="button"
-                onClick={() => setCreateModalType('project')}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
-              >
-                <Plus className="h-4 w-4" />
-                Buat Project Baru
-              </button>
+          {activeNav === 'board' && activeProject && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {boards.length > 1 && (
+                    <select
+                      value={activeBoardId ?? ''}
+                      onChange={(e) => {
+                        const id = Number(e.target.value)
+                        setActiveBoardId(id)
+                        if (authMode === 'api') loadBoardFromApi(activeProject.id, activeProject.key, id)
+                      }}
+                      className="rounded-lg border border-indigo-500/40 bg-indigo-950/40 px-2.5 py-1 text-xs font-medium text-indigo-200 focus:outline-none"
+                    >
+                      {boards.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+                    </select>
+                  )}
+                  <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                    <option value="all">Semua Priority</option>
+                    <option value="urgent">Urgent</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                  <select value={issueTypeFilter} onChange={(e) => setIssueTypeFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                    <option value="all">Semua Tipe</option>
+                    <option value="epic">Epic</option>
+                    <option value="story">Story</option>
+                    <option value="task">Task</option>
+                    <option value="bug">Bug</option>
+                  </select>
+                  <select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                    <option value="all">Semua Assignee</option>
+                    {members.map((m) => (<option key={m.id} value={m.id}>{m.name}</option>))}
+                  </select>
+                  <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                    <option value="all">Semua Label</option>
+                    {labels.map((l) => (<option key={l.id} value={l.id}>{l.name}</option>))}
+                  </select>
+                  <select value={sprintFilter} onChange={(e) => setSprintFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                    <option value="all">Semua Sprint</option>
+                    <option value="backlog">Backlog</option>
+                    {sprints.map((s) => (<option key={s.id} value={String(s.id)}>{s.name}</option>))}
+                  </select>
+                </div>
+                <span className="text-xs text-slate-400"><strong className="text-slate-200">{doneInProject}</strong>/{totalInProject} selesai ({completionPct}%)</span>
+              </div>
+
+              <KanbanBoard columns={columns} tasks={projectTasks} members={members} labels={labels} onMoveTask={handleMoveTask} onSelectTask={(task) => setSelectedTaskId(task.id)} onQuickAddTask={handleQuickAddTask} />
             </div>
           )}
 
-          {activeNav === 'board' && activeProject && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 overflow-x-auto">
-                  {(['all', 'urgent', 'high', 'medium', 'low'] as const).map(
-                    (lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setPriorityFilter(lvl)}
-                        className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-medium capitalize transition ${
-                          priorityFilter === lvl
-                            ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200'
-                            : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {lvl === 'all' ? 'Semua Priority' : lvl}
-                      </button>
-                    ),
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3 text-xs text-slate-400">
-                  <span>
-                    <strong className="text-slate-200">{doneInProject}</strong>/
-                    {totalInProject} selesai ({completionPct}%)
-                  </span>
-                </div>
-              </div>
-
-              <KanbanBoard
-                columns={columns}
-                tasks={projectTasks}
-                members={members}
-                labels={labels}
-                onMoveTask={handleMoveTask}
-                onSelectTask={(task) => setSelectedTaskId(task.id)}
-                onQuickAddTask={handleQuickAddTask}
-              />
-            </div>
+          {activeNav === 'backlog' && activeProject && (
+            <BacklogSprintPanel
+              sprints={sprints}
+              tasks={projectTasks}
+              canManage={canManageTeam}
+              onCreateSprint={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/projects/${activeProject.id}/sprints`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onUpdateSprintStatus={async (id, status) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/sprints/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onDeleteSprint={async (id) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/sprints/${id}`, { method: 'DELETE' })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onAssignSprint={(taskId, sprintId) => {
+                const target = tasks.find((t) => t.id === taskId)
+                if (target) handleUpdateTask({ ...target, sprintId })
+              }}
+              onSelectTask={(t) => setSelectedTaskId(t.id)}
+            />
           )}
 
           {activeNav === 'overview' && (
             <div className="space-y-6">
               <AnalyticsPanel analytics={effectiveAnalytics} />
-
               <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5">
-                <h2 className="text-sm font-semibold text-white">
-                  Aktivitas Terbaru
-                </h2>
+                <h2 className="text-sm font-semibold text-white">Aktivitas Terbaru</h2>
                 <div className="mt-4 space-y-3">
                   {activities.slice(0, 8).map((act) => {
                     const actor = members.find((m) => m.id === act.actorId)
                     return (
                       <div key={act.id} className="flex gap-2.5 text-xs">
-                        <span
-                          className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white ${
-                            actor?.color ?? 'bg-slate-700'
-                          }`}
-                        >
-                          {actor?.initials ?? '??'}
-                        </span>
+                        <span className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white ${actor?.color ?? 'bg-slate-700'}`}>{actor?.initials ?? '??'}</span>
                         <div className="min-w-0">
-                          <p className="leading-snug text-slate-300">
-                            <span className="font-medium text-white">
-                              {actor?.name ?? currentUserName}
-                            </span>{' '}
-                            {act.action}{' '}
-                            {act.taskKey && (
-                              <span className="font-mono text-indigo-300">
-                                {act.taskKey}
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {act.createdAt}
-                          </p>
+                          <p className="text-slate-300"><span className="font-medium text-white">{actor?.name ?? currentUserName}</span> {act.action} {act.taskKey && <span className="font-mono text-indigo-300">{act.taskKey}</span>}</p>
+                          <p className="text-[11px] text-slate-500">{act.createdAt}</p>
                         </div>
                       </div>
                     )
                   })}
-                  {activities.length === 0 && (
-                    <p className="text-xs text-slate-500">Belum ada aktivitas.</p>
-                  )}
                 </div>
               </div>
             </div>
@@ -1306,82 +1067,108 @@ export default function App() {
 
           {activeNav === 'my_tasks' && (
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-white">
-                Tugas Saya ({myTasks.length})
-              </h2>
-              <div className="overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/60">
-                <div className="divide-y divide-slate-800/80">
-                  {myTasks.map((t) => {
-                    const col = columns.find((c) => c.id === t.columnId)
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setSelectedTaskId(t.id)}
-                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-slate-800/50"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-100">
-                            <span className="mr-2 font-mono text-xs text-slate-400">
-                              {t.taskKey}
-                            </span>
-                            {t.title}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-3 text-xs">
-                          <span className="rounded-md bg-slate-800 px-2 py-0.5 text-slate-300">
-                            {col?.name}
-                          </span>
-                          <span className="hidden text-slate-400 sm:inline">
-                            {formatDate(t.dueDate)}
-                          </span>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeNav === 'timeline' && (
-            <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-white">
-                Timeline &amp; Jadwal Task ({activeProject?.name ?? activeWorkspace.name})
-              </h2>
-              <div className="space-y-2.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4">
-                {projectTasks.map((t) => {
+              <h2 className="text-sm font-semibold text-white">Tugas Saya ({myTasks.length})</h2>
+              <div className="divide-y divide-slate-800/80 overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/60">
+                {myTasks.map((t) => {
                   const col = columns.find((c) => c.id === t.columnId)
                   return (
-                    <div
-                      key={t.id}
-                      onClick={() => setSelectedTaskId(t.id)}
-                      className="flex cursor-pointer flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3 transition hover:border-indigo-500/40 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-slate-100">
-                          <span className="mr-2 font-mono text-xs text-indigo-300">
-                            {t.taskKey}
-                          </span>
-                          {t.title}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {formatDate(t.startDate)} → {formatDate(t.dueDate)}
-                        </p>
+                    <button key={t.id} type="button" onClick={() => setSelectedTaskId(t.id)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-slate-800/50">
+                      <p className="truncate text-sm font-medium text-slate-100"><span className="mr-2 font-mono text-xs text-slate-400">{t.taskKey}</span>{t.title}</p>
+                      <div className="flex shrink-0 items-center gap-3 text-xs">
+                        <span className="rounded-md bg-slate-800 px-2 py-0.5 text-slate-300">{col?.name}</span>
+                        <span className="hidden text-slate-400 sm:inline">{formatDate(t.dueDate)}</span>
                       </div>
-                      <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full bg-slate-900 px-2.5 py-1 text-xs text-slate-300 ring-1 ring-slate-800">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: col?.color ?? '#64748b' }}
-                        />
-                        {col?.name}
-                      </span>
-                    </div>
+                    </button>
                   )
                 })}
               </div>
             </div>
           )}
+
+          {activeNav === 'timeline' && activeProject && (
+            <TimelineGanttPanel
+              tasks={projectTasks}
+              columns={columns}
+              milestones={milestones}
+              canManage={canManageTeam}
+              onSelectTask={(t) => setSelectedTaskId(t.id)}
+              onCreateMilestone={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/projects/${activeProject.id}/milestones`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onToggleMilestone={async (m) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/milestones/${m.id}`, { method: 'PATCH', body: JSON.stringify({ status: m.status === 'reached' ? 'pending' : 'reached' }) })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onDeleteMilestone={async (id) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/milestones/${id}`, { method: 'DELETE' })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'calendar' && <CalendarPanel tasks={projectTasks} onSelectTask={(t) => setSelectedTaskId(t.id)} />}
+
+          {activeNav === 'files' && (
+            <FileHubPanel
+              files={projectFiles}
+              onDownload={handleDownloadAttachment}
+              onDelete={handleDeleteAttachment}
+              onOpenTask={(taskId) => setSelectedTaskId(taskId)}
+            />
+          )}
+
+          {activeNav === 'archive' && activeProject && (
+            <ArchivePanel
+              items={trashedTasks}
+              canManage={canManageTeam}
+              onRestore={async (id) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/tasks/${id}/restore`, { method: 'POST' })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+              onForceDelete={async (id) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/tasks/${id}/force`, { method: 'DELETE' })
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'automations' && (
+            <AutomationsPanel
+              rules={automations}
+              canManage={canManageTeam}
+              onCreate={async (payload) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/workspaces/${activeWorkspaceId}/automations`, { method: 'POST', body: JSON.stringify(payload) })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+              onToggle={async (r) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/automations/${r.id}`, { method: 'PATCH', body: JSON.stringify({ is_active: !r.is_active }) })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+              onDelete={async (id) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/automations/${id}`, { method: 'DELETE' })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'admin' && <AdminAuditPanel logs={auditLogs} system={systemStats} />}
 
           {activeNav === 'team' && (
             <TeamPanel
@@ -1391,37 +1178,46 @@ export default function App() {
               currentUserId={currentUserId}
               canManage={canManageTeam}
               isOwner={isOwner}
-              onInvite={handleInviteMember}
-              onCancelInvitation={handleCancelInvitation}
-              onChangeRole={handleChangeMemberRole}
-              onRemoveMember={handleRemoveMember}
+              onInvite={async (email, role) => {
+                if (authMode === 'api') {
+                  const res = await apiRequest<{ message: string }>(`/workspaces/${activeWorkspaceId}/invitations`, { method: 'POST', body: JSON.stringify({ email, role }) })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                  return res.message
+                }
+                return `Undangan demo dibuat untuk ${email}.`
+              }}
+              onCancelInvitation={async (invitationId) => {
+                if (authMode === 'api') {
+                  await apiRequest(`/workspaces/${activeWorkspaceId}/invitations/${invitationId}`, { method: 'DELETE' })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+              onChangeRole={async (memberId, role) => {
+                setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, role } : m)))
+                if (authMode === 'api') {
+                  await apiRequest(`/workspaces/${activeWorkspaceId}/members/${memberId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+              onRemoveMember={async (memberId) => {
+                setMembers((prev) => prev.filter((m) => m.id !== memberId))
+                if (authMode === 'api') {
+                  await apiRequest(`/workspaces/${activeWorkspaceId}/members/${memberId}`, { method: 'DELETE' })
+                  await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
             />
           )}
 
           {activeNav === 'notifications' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">
-                  Notification Center
-                </h2>
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
-                >
-                  Tandai semua dibaca
-                </button>
+                <h2 className="text-sm font-semibold text-white">Notification Center</h2>
+                <button type="button" onClick={markAllRead} className="text-xs font-medium text-indigo-400 hover:text-indigo-300">Tandai semua dibaca</button>
               </div>
               <div className="space-y-2.5">
                 {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`rounded-2xl border p-4 ${
-                      n.read
-                        ? 'border-slate-800/80 bg-slate-900/40'
-                        : 'border-indigo-500/30 bg-indigo-950/20'
-                    }`}
-                  >
+                  <div key={n.id} className={`rounded-2xl border p-4 ${n.read ? 'border-slate-800/80 bg-slate-900/40' : 'border-indigo-500/30 bg-indigo-950/20'}`}>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-medium text-white">{n.title}</p>
                       <span className="text-[11px] text-slate-500">{n.createdAt}</span>
@@ -1429,20 +1225,41 @@ export default function App() {
                     <p className="mt-1 text-xs text-slate-400">{n.body}</p>
                   </div>
                 ))}
-                {notifications.length === 0 && (
-                  <p className="text-xs text-slate-500">Belum ada notifikasi.</p>
-                )}
               </div>
             </div>
+          )}
+
+          {activeNav === 'settings' && (
+            <ProfileSettingsPanel
+              currentName={currentUserName}
+              onSaveProfile={async (payload) => {
+                if (authMode !== 'api') return 'Profil demo disimpan.'
+                const res = await apiRequest<{ message: string; user: AuthUser }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) })
+                setAuthUser(res.user)
+                return res.message
+              }}
+              onAcceptToken={async (token) => {
+                if (authMode !== 'api') return 'Mode demo tidak memproses token.'
+                const res = await apiRequest<{ message: string }>('/invitations/accept', { method: 'POST', body: JSON.stringify({ token }) })
+                await bootstrapApiSession()
+                return res.message
+              }}
+            />
           )}
         </main>
       </div>
 
       <TaskDrawer
         task={selectedTask}
+        allTasks={projectTasks}
         columns={columns}
         members={members}
         labels={labels}
+        sprints={sprints}
+        milestones={milestones}
+        dependencies={dependencies}
+        timeEntries={timeEntries}
+        totalMinutes={totalMinutes}
         currentUserId={currentUserId}
         onClose={() => setSelectedTaskId(null)}
         onUpdate={handleUpdateTask}
@@ -1452,11 +1269,99 @@ export default function App() {
         onToggleSubtask={handleToggleSubtask}
         onDeleteSubtask={handleDeleteSubtask}
         onAddComment={handleAddComment}
+        onEditComment={handleEditComment}
+        onDeleteComment={handleDeleteComment}
+        onAddDependency={async (taskId, targetTaskId, type) => {
+          if (authMode === 'api') {
+            const res = await apiRequest<{ data: Dependency }>(`/tasks/${taskId}/dependencies`, { method: 'POST', body: JSON.stringify({ depends_on_task_id: targetTaskId, type }) })
+            setDependencies((prev) => [...prev.filter((d) => d.id !== res.data.id), res.data])
+          }
+        }}
+        onDeleteDependency={async (depId) => {
+          setDependencies((prev) => prev.filter((d) => d.id !== depId))
+          if (authMode === 'api') await apiRequest(`/dependencies/${depId}`, { method: 'DELETE' }).catch(() => {})
+        }}
+        onStartTimer={async (taskId) => {
+          if (authMode === 'api') {
+            await apiRequest(`/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ start_timer: true }) })
+            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${taskId}/time-entries`)
+            setTimeEntries(res.data)
+            setTotalMinutes(res.total_minutes)
+          }
+        }}
+        onStopTimer={async (entryId) => {
+          if (authMode === 'api' && selectedTaskId) {
+            await apiRequest(`/time-entries/${entryId}/stop`, { method: 'PATCH' })
+            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${selectedTaskId}/time-entries`)
+            setTimeEntries(res.data)
+            setTotalMinutes(res.total_minutes)
+          }
+        }}
+        onLogTime={async (taskId, minutes, note) => {
+          if (authMode === 'api') {
+            await apiRequest(`/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ duration_minutes: minutes, note }) })
+            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${taskId}/time-entries`)
+            setTimeEntries(res.data)
+            setTotalMinutes(res.total_minutes)
+          }
+        }}
+        onDeleteTimeEntry={async (entryId) => {
+          if (authMode === 'api' && selectedTaskId) {
+            await apiRequest(`/time-entries/${entryId}`, { method: 'DELETE' })
+            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${selectedTaskId}/time-entries`)
+            setTimeEntries(res.data)
+            setTotalMinutes(res.total_minutes)
+          }
+        }}
         attachments={attachments}
         uploadingAttachment={uploadingAttachment}
         onUploadAttachment={handleUploadAttachment}
         onDownloadAttachment={handleDownloadAttachment}
         onDeleteAttachment={handleDeleteAttachment}
+      />
+
+      <BoardSettingsModal
+        open={boardSettingsOpen}
+        boards={boards}
+        columns={columns}
+        labels={labels}
+        onClose={() => setBoardSettingsOpen(false)}
+        onCreateBoard={async (name) => {
+          if (authMode === 'api' && activeProject) {
+            const res = await apiRequest<{ data: BoardSummary }>(`/projects/${activeProject.id}/boards`, { method: 'POST', body: JSON.stringify({ name }) })
+            await loadBoardFromApi(activeProject.id, activeProject.key, res.data.id)
+          }
+        }}
+        onCreateColumn={async (payload) => {
+          if (authMode === 'api' && activeBoardId && activeProject) {
+            await apiRequest(`/boards/${activeBoardId}/columns`, { method: 'POST', body: JSON.stringify(payload) })
+            await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+          }
+        }}
+        onUpdateColumn={async (columnId, payload) => {
+          if (authMode === 'api' && activeProject) {
+            await apiRequest(`/columns/${columnId}`, { method: 'PATCH', body: JSON.stringify(payload) })
+            await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+          }
+        }}
+        onDeleteColumn={async (columnId) => {
+          if (authMode === 'api' && activeProject) {
+            await apiRequest(`/columns/${columnId}`, { method: 'DELETE' })
+            await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
+          }
+        }}
+        onCreateLabel={async (payload) => {
+          if (authMode === 'api') {
+            await apiRequest(`/workspaces/${activeWorkspaceId}/labels`, { method: 'POST', body: JSON.stringify(payload) })
+            await loadWorkspaceMetaFromApi(activeWorkspaceId)
+          }
+        }}
+        onDeleteLabel={async (labelId) => {
+          if (authMode === 'api') {
+            await apiRequest(`/labels/${labelId}`, { method: 'DELETE' })
+            await loadWorkspaceMetaFromApi(activeWorkspaceId)
+          }
+        }}
       />
 
       <CreateModal

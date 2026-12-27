@@ -6,6 +6,8 @@ use App\Events\TaskBoardUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\AppNotification;
+use App\Models\AuditLog;
+use App\Models\Automation;
 use App\Models\Column;
 use App\Models\Comment;
 use App\Models\Project;
@@ -20,14 +22,16 @@ class TaskController extends Controller
     {
         $this->authorizeMember($request, $project);
 
-        $board = $project->boards()
-            ->where('is_default', true)
-            ->with([
-                'columns' => fn ($q) => $q->orderBy('position'),
-                'columns.tasks' => fn ($q) => $q->orderBy('position')
-                    ->with(['assignees:id,name,email,avatar_url', 'labels', 'subtasks', 'comments.author:id,name']),
-            ])
-            ->firstOrFail();
+        $boardId = $request->query('board_id');
+        $query = $project->boards()->with([
+            'columns' => fn ($q) => $q->orderBy('position'),
+            'columns.tasks' => fn ($q) => $q->orderBy('position')
+                ->with(['assignees:id,name,email,avatar_url', 'labels', 'subtasks', 'comments.author:id,name']),
+        ]);
+
+        $board = $boardId
+            ? $query->where('id', $boardId)->firstOrFail()
+            : $query->orderByDesc('is_default')->firstOrFail();
 
         return response()->json([
             'project' => $project,
@@ -44,6 +48,10 @@ class TaskController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'priority' => ['nullable', 'in:low,medium,high,urgent'],
+            'issue_type' => ['nullable', 'in:epic,story,task,bug'],
+            'story_points' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'sprint_id' => ['nullable', 'integer', 'exists:sprints,id'],
+            'milestone_id' => ['nullable', 'integer', 'exists:milestones,id'],
             'start_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date'],
         ]);
@@ -58,14 +66,19 @@ class TaskController extends Controller
             'project_id' => $project->id,
             'board_id' => $column->board_id,
             'column_id' => $column->id,
+            'milestone_id' => $data['milestone_id'] ?? null,
+            'sprint_id' => $data['sprint_id'] ?? null,
             'task_number' => $nextNumber,
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'priority' => $data['priority'] ?? 'medium',
+            'issue_type' => $data['issue_type'] ?? 'task',
+            'story_points' => $data['story_points'] ?? null,
             'status' => strtolower(str_replace(' ', '_', $column->name)),
             'start_date' => $data['start_date'] ?? null,
             'due_date' => $data['due_date'] ?? null,
             'position' => $position,
+            'completed_at' => strtolower($column->name) === 'done' ? now() : null,
             'created_by' => $request->user()->id,
         ]);
 
@@ -81,6 +94,7 @@ class TaskController extends Controller
             'created_at' => now(),
         ]);
 
+        $this->runAutomations('task_created', $task, $request->user()->id);
         $this->broadcastBoard($project->id, 'task.created', ['task_id' => $task->id]);
 
         return response()->json(['data' => $task->load(['assignees:id,name,email', 'labels', 'subtasks'])], 201);
@@ -95,6 +109,10 @@ class TaskController extends Controller
             'title' => ['sometimes', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'priority' => ['sometimes', 'in:low,medium,high,urgent'],
+            'issue_type' => ['sometimes', 'in:epic,story,task,bug'],
+            'story_points' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'sprint_id' => ['nullable', 'integer', 'exists:sprints,id'],
+            'milestone_id' => ['nullable', 'integer', 'exists:milestones,id'],
             'start_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date'],
             'assignee_ids' => ['sometimes', 'array'],
@@ -146,10 +164,12 @@ class TaskController extends Controller
         $targetColumn = Column::with('board')->findOrFail($data['column_id']);
         abort_unless($targetColumn->board->project_id === $project->id, 422, 'Kolom tujuan berbeda project.');
 
+        $isDone = strtolower($targetColumn->name) === 'done';
         $task->update([
             'column_id' => $targetColumn->id,
             'position' => $data['position'] ?? 0,
             'status' => strtolower(str_replace(' ', '_', $targetColumn->name)),
+            'completed_at' => $isDone ? ($task->completed_at ?? now()) : null,
         ]);
 
         Activity::create([
@@ -161,6 +181,11 @@ class TaskController extends Controller
             'metadata' => ['column_id' => $targetColumn->id],
             'created_at' => now(),
         ]);
+
+        $this->runAutomations('task_moved', $task, $request->user()->id);
+        if ($isDone) {
+            $this->runAutomations('task_moved_to_done', $task, $request->user()->id);
+        }
 
         $this->broadcastBoard($project->id, 'task.moved', [
             'task_id' => $task->id,
@@ -183,9 +208,19 @@ class TaskController extends Controller
         $taskId = $task->id;
         $task->delete();
 
+        AuditLog::create([
+            'workspace_id' => $project->workspace_id,
+            'actor_id' => $request->user()->id,
+            'event' => 'task.archived',
+            'target_type' => 'task',
+            'target_id' => $taskId,
+            'ip_address' => $request->ip(),
+            'created_at' => now(),
+        ]);
+
         $this->broadcastBoard($project->id, 'task.deleted', ['task_id' => $taskId]);
 
-        return response()->json(['message' => 'Task berhasil dihapus.']);
+        return response()->json(['message' => 'Task dipindahkan ke arsip.']);
     }
 
     public function storeSubtask(Request $request, Task $task): JsonResponse
@@ -284,12 +319,49 @@ class TaskController extends Controller
         return response()->json(['data' => $comment->load('author:id,name,email')], 201);
     }
 
+    private function runAutomations(string $triggerEvent, Task $task, int $actorId): void
+    {
+        try {
+            $project = $task->project;
+            $rules = Automation::where('workspace_id', $project->workspace_id)
+                ->where('is_active', true)
+                ->where('trigger_event', $triggerEvent)
+                ->where(fn ($q) => $q->whereNull('project_id')->orWhere('project_id', $project->id))
+                ->get();
+
+            foreach ($rules as $rule) {
+                if ($rule->action_type === 'log_activity') {
+                    Activity::create([
+                        'workspace_id' => $project->workspace_id,
+                        'project_id' => $project->id,
+                        'task_id' => $task->id,
+                        'actor_id' => $actorId,
+                        'action' => '[Auto] ' . $rule->name,
+                        'created_at' => now(),
+                    ]);
+                } elseif ($rule->action_type === 'notify_assignees') {
+                    foreach ($task->assignees()->pluck('users.id') as $userId) {
+                        AppNotification::create([
+                            'workspace_id' => $project->workspace_id,
+                            'user_id' => $userId,
+                            'type' => 'automation',
+                            'title' => '[Automation] ' . $rule->name,
+                            'body' => $project->key . '-' . $task->task_number . ' (' . $task->title . ') memicu rule ' . $triggerEvent . '.',
+                            'data' => ['task_id' => $task->id, 'automation_id' => $rule->id],
+                            'created_at' => now(),
+                        ]);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+    }
+
     private function broadcastBoard(int $projectId, string $eventType, array $payload = []): void
     {
         try {
             broadcast(new TaskBoardUpdated($projectId, $eventType, $payload));
         } catch (\Throwable) {
-            // Jangan gagalkan request API jika server Reverb sedang offline
         }
     }
 
