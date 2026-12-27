@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { CheckCircle2, Layers, Link2, Plus, Rocket, Trash2, Upload, Webhook } from 'lucide-react'
+import { apiRequest } from '../lib/api'
 import type { IntakeForm, ReleaseItem, SuiteAnalytics, WebhookEndpoint } from '../types'
 
 export function WorkloadBurndownPanel({ data }: { data: SuiteAnalytics | null }) {
@@ -140,31 +141,13 @@ export function ReleasesPanel({
 
       <div className="space-y-2">
         {releases.map((r) => (
-          <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E8EC] bg-white px-4 py-3.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-semibold text-[#18181B]">{r.name}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.status === 'released' ? 'bg-[#EDF6F0] text-[#047857]' : 'bg-[#EFF6FC] text-[#1D4ED8]'}`}>
-                  {r.status === 'released' ? 'Released' : 'Planned'}
-                </span>
-                <span className="text-[11px] text-[#6B7280]">{r.task_count ?? 0} task</span>
-              </div>
-              {r.notes && <p className="mt-1 text-[11px] text-[#6B7280]">{r.notes}</p>}
-            </div>
-            <div className="flex items-center gap-2">
-              {r.release_date && <span className="text-[11px] text-[#8B919C]">{r.release_date}</span>}
-              {canManage && (
-                <>
-                  <button type="button" onClick={() => onToggleStatus(r)} className="inline-flex items-center gap-1 rounded-lg border border-[#E6E8EC] px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F4F5F7]">
-                    <CheckCircle2 className="h-3 w-3" /> {r.status === 'released' ? 'Unrelease' : 'Tandai Rilis'}
-                  </button>
-                  <button type="button" onClick={() => onDelete(r.id)} className="rounded-lg p-1.5 text-[#BE123C] hover:bg-[#FFF1F2]">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
+          <ReleaseCard
+            key={r.id}
+            release={r}
+            canManage={canManage}
+            onToggleStatus={onToggleStatus}
+            onDelete={onDelete}
+          />
         ))}
         {releases.length === 0 && (
           <div className="rounded-2xl border border-dashed border-[#D5D8DE] bg-white/60 px-4 py-10 text-center text-xs text-[#8B919C]">
@@ -172,6 +155,83 @@ export function ReleasesPanel({
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+function ReleaseCard({
+  release: r,
+  canManage,
+  onToggleStatus,
+  onDelete,
+}: {
+  release: ReleaseItem
+  canManage: boolean
+  onToggleStatus: (release: ReleaseItem) => Promise<void>
+  onDelete: (id: number) => Promise<void>
+}) {
+  const [changelog, setChangelog] = useState<string | null>(null)
+  const [loadingChangelog, setLoadingChangelog] = useState(false)
+  const [changelogErr, setChangelogErr] = useState<string | null>(null)
+
+  const handleLoadChangelog = async () => {
+    if (changelog !== null) {
+      setChangelog(null)
+      return
+    }
+    setLoadingChangelog(true)
+    setChangelogErr(null)
+    try {
+      const res = await apiRequest<{ markdown: string }>(`/releases/${r.id}/changelog`)
+      setChangelog(res.markdown)
+    } catch (err) {
+      setChangelogErr(err instanceof Error ? err.message : 'Gagal memuat changelog.')
+    } finally {
+      setLoadingChangelog(false)
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-2xl border border-[#E6E8EC] bg-white px-4 py-3.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono font-semibold text-[#18181B]">{r.name}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.status === 'released' ? 'bg-[#EDF6F0] text-[#047857]' : 'bg-[#EFF6FC] text-[#1D4ED8]'}`}>
+              {r.status === 'released' ? 'Released' : 'Planned'}
+            </span>
+            <span className="text-[11px] text-[#6B7280]">{r.task_count ?? 0} task</span>
+          </div>
+          {r.notes && <p className="mt-1 text-[11px] text-[#6B7280]">{r.notes}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          {r.release_date && <span className="text-[11px] text-[#8B919C]">{r.release_date}</span>}
+          <button
+            type="button"
+            onClick={handleLoadChangelog}
+            disabled={loadingChangelog}
+            className="rounded-lg border border-[#E6E8EC] px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F4F5F7] disabled:opacity-60"
+          >
+            {loadingChangelog ? 'Memuat...' : changelog !== null ? 'Tutup Changelog' : 'Changelog'}
+          </button>
+          {canManage && (
+            <>
+              <button type="button" onClick={() => onToggleStatus(r)} className="inline-flex items-center gap-1 rounded-lg border border-[#E6E8EC] px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F4F5F7]">
+                <CheckCircle2 className="h-3 w-3" /> {r.status === 'released' ? 'Unrelease' : 'Tandai Rilis'}
+              </button>
+              <button type="button" onClick={() => onDelete(r.id)} className="rounded-lg p-1.5 text-[#BE123C] hover:bg-[#FFF1F2]">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {changelogErr && <p className="text-[11px] text-[#BE123C]">{changelogErr}</p>}
+      {changelog !== null && (
+        <pre className="max-h-52 overflow-auto rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] p-3 font-mono text-[11px] whitespace-pre-wrap text-[#18181B]">
+          {changelog}
+        </pre>
+      )}
     </div>
   )
 }

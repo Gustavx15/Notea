@@ -247,6 +247,8 @@ class SuiteController extends Controller
             'event_type' => ['required', 'in:all,task_created,task_moved_to_done,comment_added'],
         ]);
 
+        $this->assertSafeWebhookUrl($data['target_url']);
+
         $wh = WebhookEndpoint::create([
             'workspace_id' => $workspace->id,
             'name' => $data['name'],
@@ -390,11 +392,12 @@ class SuiteController extends Controller
         } elseif ($data['action'] === 'assign_sprint') {
             $count = $query->update(['sprint_id' => $data['sprint_id'] ?? null]);
         } elseif ($data['action'] === 'move_column' && ! empty($data['column_id'])) {
-            $col = Column::findOrFail($data['column_id']);
+            $col = Column::whereHas('board', fn ($q) => $q->where('project_id', $project->id))
+                ->findOrFail($data['column_id']);
             $count = $query->update([
                 'column_id' => $col->id,
                 'status' => Str::slug($col->name, '_'),
-                'completed_at' => in_array(strtolower($col->name), ['done', 'completed'], true) ? now() : null,
+                'completed_at' => $this->isDoneColumnName($col->name) ? now() : null,
             ]);
         }
 
@@ -454,7 +457,7 @@ class SuiteController extends Controller
             ->with(['column:id,name', 'assignees:id,name'])
             ->get();
 
-        $doneIds = $tasks->filter(fn (Task $t) => in_array(strtolower($t->column?->name ?? ''), ['done', 'completed'], true))->pluck('id');
+        $doneIds = $tasks->filter(fn (Task $t) => $this->isDoneColumnName($t->column?->name))->pluck('id');
 
         // Member workload
         $workload = [];
@@ -674,5 +677,35 @@ class SuiteController extends Controller
     {
         $role = $workspace->roleFor($request->user());
         abort_unless(in_array($role, ['owner', 'project_manager'], true), 403, 'Hanya Owner atau Project Manager yang diizinkan.');
+    }
+
+    private function assertSafeWebhookUrl(string $url): void
+    {
+        $parts = parse_url($url);
+        $scheme = strtolower($parts['scheme'] ?? '');
+        abort_unless(in_array($scheme, ['http', 'https'], true), 422, 'Webhook URL harus menggunakan protokol http atau https.');
+
+        $host = strtolower(trim($parts['host'] ?? '', '[]'));
+        abort_if($host === '' || $host === 'localhost' || str_ends_with($host, '.local'), 422, 'Host internal tidak diizinkan untuk webhook.');
+
+        $resolvedIps = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
+        foreach ($resolvedIps as $ip) {
+            $isPublic = filter_var(
+                $ip,
+                FILTER_VALIDATE_IP,
+                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+            );
+            abort_unless($isPublic !== false, 422, 'Alamat IP privat atau internal tidak diizinkan untuk webhook.');
+        }
+    }
+
+    private function isDoneColumnName(?string $name): bool
+    {
+        $normalized = strtolower(trim($name ?? ''));
+        if ($normalized === '') {
+            return false;
+        }
+
+        return in_array($normalized, ['done', 'completed', 'selesai', 'shipped', 'closed', 'published', 'handoff'], true);
     }
 }

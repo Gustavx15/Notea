@@ -3,10 +3,12 @@ import {
   CheckSquare,
   Clock,
   Download,
+  Eye,
   Link2,
   Loader2,
   MessageSquare,
   Paperclip,
+  Pin,
   Play,
   Plus,
   Send,
@@ -15,6 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { apiRequest } from '../lib/api'
 import type {
   Column,
   Dependency,
@@ -124,9 +127,64 @@ export function TaskDrawer({
   const [depType, setDepType] = useState<'blocks' | 'relates_to'>('blocks')
   const [manualMinutes, setManualMinutes] = useState('')
   const [timeNote, setTimeNote] = useState('')
+  const [quickStatus, setQuickStatus] = useState<string | null>(null)
+  const [pinned, setPinned] = useState(false)
+  const [watching, setWatching] = useState(false)
+  const [approval, setApproval] = useState<string>('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   if (!task) return null
+
+  const flashQuick = (msg: string) => {
+    setQuickStatus(msg)
+    setTimeout(() => setQuickStatus(null), 2500)
+  }
+
+  const handleTogglePin = async () => {
+    try {
+      const res = await apiRequest<{ is_pinned: boolean }>(`/tasks/${task.id}/pin`, { method: 'POST' })
+      setPinned(res.is_pinned)
+      flashQuick(res.is_pinned ? 'Task di-pin' : 'Pin dilepas')
+    } catch (err) {
+      flashQuick(err instanceof Error ? err.message : 'Gagal pin task')
+    }
+  }
+
+  const handleToggleWatch = async () => {
+    try {
+      const res = await apiRequest<{ watching: boolean }>(`/tasks/${task.id}/watch`, { method: 'POST' })
+      setWatching(res.watching)
+      flashQuick(res.watching ? 'Mengikuti task' : 'Berhenti mengikuti')
+    } catch (err) {
+      flashQuick(err instanceof Error ? err.message : 'Gagal watch task')
+    }
+  }
+
+  const handleApprovalChange = async (status: string) => {
+    if (!status) return
+    try {
+      const res = await apiRequest<{ approval_status: string }>(`/tasks/${task.id}/approval`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      })
+      setApproval(res.approval_status)
+      flashQuick(`Approval: ${res.approval_status}`)
+    } catch (err) {
+      flashQuick(err instanceof Error ? err.message : 'Gagal update approval')
+    }
+  }
+
+  const handleReact = async (commentId: string, emoji: string) => {
+    try {
+      await apiRequest(`/comments/${commentId}/reactions`, {
+        method: 'POST',
+        body: JSON.stringify({ emoji }),
+      })
+      flashQuick(`Reaksi ${emoji} tersimpan`)
+    } catch (err) {
+      flashQuick(err instanceof Error ? err.message : 'Gagal reaksi')
+    }
+  }
 
   const toggleAssignee = (memberId: string) => {
     const exists = task.assigneeIds.includes(memberId)
@@ -182,6 +240,33 @@ export function TaskDrawer({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onClick={handleTogglePin}
+              className={`rounded-lg p-1.5 transition ${pinned ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
+              title="Pin / Unpin task"
+            >
+              <Pin className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleWatch}
+              className={`rounded-lg p-1.5 transition ${watching ? 'bg-indigo-500/20 text-indigo-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
+              title="Watch / Unwatch task"
+            >
+              <Eye className="h-4 w-4" />
+            </button>
+            <select
+              value={approval}
+              onChange={(e) => handleApprovalChange(e.target.value)}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 focus:outline-none"
+              title="Status Approval"
+            >
+              <option value="">Approval...</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="changes_requested">Changes Req.</option>
+            </select>
+            <button
+              type="button"
               onClick={() => onDelete(task.id)}
               className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400"
               title="Arsipkan task"
@@ -198,6 +283,12 @@ export function TaskDrawer({
             </button>
           </div>
         </div>
+
+        {quickStatus && (
+          <div className="border-b border-slate-800 bg-indigo-500/10 px-5 py-1.5 text-[11px] font-medium text-indigo-300">
+            {quickStatus}
+          </div>
+        )}
 
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
           <div className="space-y-3">
@@ -592,7 +683,22 @@ export function TaskDrawer({
                         </button>
                       </div>
                     ) : (
-                      <p className="text-sm leading-relaxed text-slate-300">{comment.body}</p>
+                      <div className="space-y-2">
+                        <p className="text-sm leading-relaxed text-slate-300">{comment.body}</p>
+                        <div className="flex items-center gap-1">
+                          {['👍', '❤️', '🎉'].map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => handleReact(comment.id, emoji)}
+                              className="rounded-md border border-slate-700/80 bg-slate-950/60 px-1.5 py-0.5 text-[11px] hover:border-indigo-500/60"
+                              title={`Reaksi ${emoji}`}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
                   </div>
                 )

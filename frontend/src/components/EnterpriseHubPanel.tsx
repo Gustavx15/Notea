@@ -98,41 +98,56 @@ export function EnterpriseHubPanel({
   const [newTokenName, setNewTokenName] = useState('')
   const [createdToken, setCreatedToken] = useState<string | null>(null)
   const [roleName, setRoleName] = useState('')
+  const [errorNotice, setErrorNotice] = useState<string | null>(null)
+  const [statusMessageDraft, setStatusMessageDraft] = useState('')
+  const [oooUntilDraft, setOooUntilDraft] = useState('')
 
   const flash = (msg: string) => {
+    setErrorNotice(null)
     setNotice(msg)
     setTimeout(() => setNotice(null), 3500)
   }
 
+  const flashError = (err: unknown, fallback = 'Terjadi kesalahan saat menghubungi server.') => {
+    setNotice(null)
+    const msg = err instanceof Error && err.message ? err.message : fallback
+    setErrorNotice(msg)
+  }
+
   const loadTabData = useCallback(async () => {
     if (authMode !== 'api') return
-    if (tab === 'agile') {
-      const [m, s] = await Promise.all([
-        apiRequest<typeof metrics>(`/projects/${projectId}/agile-metrics`).catch(() => null),
-        apiRequest<{ data: typeof standups }>(`/workspaces/${workspaceId}/standups`).catch(() => ({ data: [] })),
-      ])
-      if (m) setMetrics(m)
-      setStandups(s.data)
-    } else if (tab === 'whiteboard') {
-      const [n, c] = await Promise.all([
-        apiRequest<{ data: typeof notes }>(`/projects/${projectId}/whiteboard`).catch(() => ({ data: [] })),
-        apiRequest<{ data: typeof messages }>(`/projects/${projectId}/chat`).catch(() => ({ data: [] })),
-      ])
-      setNotes(n.data)
-      setMessages(c.data)
-    } else if (tab === 'okr') {
-      const [g, b] = await Promise.all([
-        apiRequest<{ data: typeof goals }>(`/workspaces/${workspaceId}/goals`).catch(() => ({ data: [] })),
-        apiRequest<typeof budgetData>(`/projects/${projectId}/budget`).catch(() => null),
-      ])
-      setGoals(g.data)
-      if (b) {
-        setBudgetData(b)
-        setBudgetHoursDraft(String(b.budget.budget_hours))
+    setErrorNotice(null)
+    try {
+      if (tab === 'agile') {
+        const [m, s] = await Promise.all([
+          apiRequest<typeof metrics>(`/projects/${projectId}/agile-metrics`),
+          apiRequest<{ data: typeof standups }>(`/workspaces/${workspaceId}/standups`),
+        ])
+        setMetrics(m)
+        setStandups(s.data)
+      } else if (tab === 'whiteboard') {
+        const [n, c] = await Promise.all([
+          apiRequest<{ data: typeof notes }>(`/projects/${projectId}/whiteboard`),
+          apiRequest<{ data: typeof messages }>(`/projects/${projectId}/chat`),
+        ])
+        setNotes(n.data)
+        setMessages(c.data)
+      } else if (tab === 'okr') {
+        const [g, b] = await Promise.all([
+          apiRequest<{ data: typeof goals }>(`/workspaces/${workspaceId}/goals`),
+          apiRequest<typeof budgetData>(`/projects/${projectId}/budget`),
+        ])
+        setGoals(g.data)
+        if (b) {
+          setBudgetData(b)
+          setBudgetHoursDraft(String(b.budget.budget_hours))
+        }
+      } else if (tab === 'security') {
+        const sec = await apiRequest<typeof security>(`/workspaces/${workspaceId}/security`)
+        setSecurity(sec)
       }
-    } else if (tab === 'security') {
-      const sec = await apiRequest<typeof security>(`/workspaces/${workspaceId}/security`).catch(() => null)
-      if (sec) setSecurity(sec)
+    } catch (err) {
+      flashError(err, 'Gagal memuat data tab ini. Pastikan migrasi database terbaru sudah dijalankan.')
     }
   }, [authMode, projectId, workspaceId, tab])
 
@@ -151,33 +166,37 @@ export function EnterpriseHubPanel({
   const handleStandupSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!standupToday.trim()) return
-    if (authMode === 'api') {
-      await apiRequest(`/workspaces/${workspaceId}/standups`, {
-        method: 'POST',
-        body: JSON.stringify({
-          yesterday: standupYesterday || null,
-          today: standupToday.trim(),
-          blockers: standupBlockers || null,
-        }),
-      })
-      await loadTabData()
-    } else {
-      setStandups((prev) => [
-        {
-          id: Date.now(),
-          user_name: 'Anda (Demo)',
-          yesterday: standupYesterday,
-          today: standupToday.trim(),
-          blockers: standupBlockers,
-          entry_date: new Date().toISOString().slice(0, 10),
-        },
-        ...prev,
-      ])
+    try {
+      if (authMode === 'api') {
+        await apiRequest(`/workspaces/${workspaceId}/standups`, {
+          method: 'POST',
+          body: JSON.stringify({
+            yesterday: standupYesterday || null,
+            today: standupToday.trim(),
+            blockers: standupBlockers || null,
+          }),
+        })
+        await loadTabData()
+      } else {
+        setStandups((prev) => [
+          {
+            id: Date.now(),
+            user_name: 'Anda (Demo)',
+            yesterday: standupYesterday,
+            today: standupToday.trim(),
+            blockers: standupBlockers,
+            entry_date: new Date().toISOString().slice(0, 10),
+          },
+          ...prev,
+        ])
+      }
+      setStandupYesterday('')
+      setStandupToday('')
+      setStandupBlockers('')
+      flash('Standup harian tercatat.')
+    } catch (err) {
+      flashError(err, 'Gagal menyimpan standup.')
     }
-    setStandupYesterday('')
-    setStandupToday('')
-    setStandupBlockers('')
-    flash('Standup harian tercatat.')
   }
 
   return (
@@ -209,6 +228,15 @@ export function EnterpriseHubPanel({
           </span>
         )}
       </div>
+
+      {errorNotice && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-4 py-2.5 text-xs text-[#BE123C]">
+          <span>{errorNotice}</span>
+          <button type="button" onClick={() => setErrorNotice(null)} className="font-semibold hover:underline">
+            Tutup
+          </button>
+        </div>
+      )}
 
       {/* TAB 1: AGILE & STANDUP */}
       {tab === 'agile' && (
@@ -309,17 +337,21 @@ export function EnterpriseHubPanel({
               onSubmit={async (e) => {
                 e.preventDefault()
                 if (!noteTitle.trim()) return
-                if (authMode === 'api') {
-                  await apiRequest(`/projects/${projectId}/whiteboard`, {
-                    method: 'POST',
-                    body: JSON.stringify({ title: noteTitle.trim(), content: noteContent, color: noteColor }),
-                  })
-                  await loadTabData()
-                } else {
-                  setNotes((prev) => [{ id: Date.now(), title: noteTitle.trim(), content: noteContent, color: noteColor }, ...prev])
+                try {
+                  if (authMode === 'api') {
+                    await apiRequest(`/projects/${projectId}/whiteboard`, {
+                      method: 'POST',
+                      body: JSON.stringify({ title: noteTitle.trim(), content: noteContent, color: noteColor }),
+                    })
+                    await loadTabData()
+                  } else {
+                    setNotes((prev) => [{ id: Date.now(), title: noteTitle.trim(), content: noteContent, color: noteColor }, ...prev])
+                  }
+                  setNoteTitle('')
+                  setNoteContent('')
+                } catch (err) {
+                  flashError(err, 'Gagal menambahkan catatan whiteboard.')
                 }
-                setNoteTitle('')
-                setNoteContent('')
               }}
               className="space-y-2 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] p-3"
             >
@@ -348,10 +380,14 @@ export function EnterpriseHubPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        if (authMode === 'api') {
-                          const res = await apiRequest<{ task_key: string }>(`/whiteboard/${n.id}/convert-task`, { method: 'POST' })
-                          await onTaskCreated()
-                          flash(`Diubah menjadi task ${res.task_key}`)
+                        try {
+                          if (authMode === 'api') {
+                            const res = await apiRequest<{ task_key: string }>(`/whiteboard/${n.id}/convert-task`, { method: 'POST' })
+                            await onTaskCreated()
+                            flash(`Diubah menjadi task ${res.task_key}`)
+                          }
+                        } catch (err) {
+                          flashError(err, 'Gagal mengonversi catatan menjadi task.')
                         }
                       }}
                       className="rounded-lg bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#18181B] hover:bg-white"
@@ -361,8 +397,12 @@ export function EnterpriseHubPanel({
                     <button
                       type="button"
                       onClick={async () => {
-                        setNotes((prev) => prev.filter((x) => x.id !== n.id))
-                        if (authMode === 'api') await apiRequest(`/whiteboard/${n.id}`, { method: 'DELETE' }).catch(() => {})
+                        try {
+                          if (authMode === 'api') await apiRequest(`/whiteboard/${n.id}`, { method: 'DELETE' })
+                          setNotes((prev) => prev.filter((x) => x.id !== n.id))
+                        } catch (err) {
+                          flashError(err, 'Gagal menghapus catatan whiteboard.')
+                        }
                       }}
                       className="text-[#BE123C]"
                     >
@@ -393,13 +433,17 @@ export function EnterpriseHubPanel({
               onSubmit={async (e) => {
                 e.preventDefault()
                 if (!chatDraft.trim()) return
-                if (authMode === 'api') {
-                  await apiRequest(`/projects/${projectId}/chat`, { method: 'POST', body: JSON.stringify({ body: chatDraft.trim() }) })
-                  await loadTabData()
-                } else {
-                  setMessages((prev) => [...prev, { id: Date.now(), user_name: 'Anda', body: chatDraft.trim(), created_at: '' }])
+                try {
+                  if (authMode === 'api') {
+                    await apiRequest(`/projects/${projectId}/chat`, { method: 'POST', body: JSON.stringify({ body: chatDraft.trim() }) })
+                    await loadTabData()
+                  } else {
+                    setMessages((prev) => [...prev, { id: Date.now(), user_name: 'Anda', body: chatDraft.trim(), created_at: '' }])
+                  }
+                  setChatDraft('')
+                } catch (err) {
+                  flashError(err, 'Gagal mengirim pesan chat.')
                 }
-                setChatDraft('')
               }}
               className="mt-2 flex gap-2 border-t border-[#F1F2F4] pt-2"
             >
@@ -509,14 +553,21 @@ export function EnterpriseHubPanel({
                 onSubmit={async (e) => {
                   e.preventDefault()
                   if (!goalTitle.trim()) return
-                  if (authMode === 'api') {
-                    await apiRequest(`/workspaces/${workspaceId}/goals`, {
-                      method: 'POST',
-                      body: JSON.stringify({ title: goalTitle.trim(), target_value: Number(goalTarget) || 100, current_value: Number(goalCurrent) || 0 }),
-                    })
-                    await loadTabData()
+                  try {
+                    if (authMode === 'api') {
+                      await apiRequest(`/workspaces/${workspaceId}/goals`, {
+                        method: 'POST',
+                        body: JSON.stringify({ title: goalTitle.trim(), target_value: Number(goalTarget) || 100, current_value: Number(goalCurrent) || 0 }),
+                      })
+                      await loadTabData()
+                    } else {
+                      setGoals((prev) => [{ id: Date.now(), title: goalTitle.trim(), target_value: Number(goalTarget) || 100, current_value: Number(goalCurrent) || 0, unit: '%' }, ...prev])
+                    }
+                    setGoalTitle('')
+                    flash('OKR ditambahkan.')
+                  } catch (err) {
+                    flashError(err, 'Gagal menambahkan OKR.')
                   }
-                  setGoalTitle('')
                 }}
                 className="flex flex-wrap gap-2"
               >
@@ -562,9 +613,13 @@ export function EnterpriseHubPanel({
                 <button
                   type="button"
                   onClick={async () => {
-                    await apiRequest(`/projects/${projectId}/budget`, { method: 'POST', body: JSON.stringify({ budget_hours: Number(budgetHoursDraft) || 0 }) })
-                    await loadTabData()
-                    flash('Budget jam disimpan.')
+                    try {
+                      await apiRequest(`/projects/${projectId}/budget`, { method: 'POST', body: JSON.stringify({ budget_hours: Number(budgetHoursDraft) || 0 }) })
+                      await loadTabData()
+                      flash('Budget jam disimpan.')
+                    } catch (err) {
+                      flashError(err, 'Gagal menyimpan budget jam.')
+                    }
                   }}
                   className="rounded-xl border border-[#E6E8EC] px-3 py-1.5 text-xs font-medium text-[#18181B]"
                 >
@@ -576,14 +631,19 @@ export function EnterpriseHubPanel({
               <button
                 type="button"
                 onClick={async () => {
-                  const res = await apiRequest<Record<string, unknown>>(`/workspaces/${workspaceId}/export-json`)
-                  const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' })
-                  const url = URL.createObjectURL(blob)
-                  const a = document.createElement('a')
-                  a.href = url
-                  a.download = `zanz-workspace-${workspaceId}-backup.json`
-                  a.click()
-                  URL.revokeObjectURL(url)
+                  try {
+                    const res = await apiRequest<Record<string, unknown>>(`/workspaces/${workspaceId}/export-json`)
+                    const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `zanz-workspace-${workspaceId}-backup.json`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                    flash('Backup JSON berhasil diunduh.')
+                  } catch (err) {
+                    flashError(err, 'Gagal mengekspor backup JSON.')
+                  }
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#18181B] px-3.5 py-2 text-xs font-medium text-white"
               >
@@ -606,10 +666,15 @@ export function EnterpriseHubPanel({
                 onSubmit={async (e) => {
                   e.preventDefault()
                   if (!newTokenName.trim()) return
-                  const res = await apiRequest<{ token: string }>('/auth/tokens', { method: 'POST', body: JSON.stringify({ name: newTokenName.trim() }) })
-                  setCreatedToken(res.token)
-                  setNewTokenName('')
-                  await loadTabData()
+                  try {
+                    const res = await apiRequest<{ token: string }>('/auth/tokens', { method: 'POST', body: JSON.stringify({ name: newTokenName.trim() }) })
+                    setCreatedToken(res.token)
+                    setNewTokenName('')
+                    await loadTabData()
+                    flash('API token dibuat.')
+                  } catch (err) {
+                    flashError(err, 'Gagal membuat API token.')
+                  }
                 }}
                 className="flex gap-2"
               >
@@ -629,8 +694,13 @@ export function EnterpriseHubPanel({
                   <button
                     type="button"
                     onClick={async () => {
-                      await apiRequest(`/auth/tokens/${tok.id}`, { method: 'DELETE' })
-                      await loadTabData()
+                      try {
+                        await apiRequest(`/auth/tokens/${tok.id}`, { method: 'DELETE' })
+                        await loadTabData()
+                        flash('Token dicabut.')
+                      } catch (err) {
+                        flashError(err, 'Gagal mencabut token.')
+                      }
                     }}
                     className="text-[11px] text-[#BE123C] hover:underline"
                   >
@@ -655,12 +725,17 @@ export function EnterpriseHubPanel({
                 onSubmit={async (e) => {
                   e.preventDefault()
                   if (!roleName.trim()) return
-                  await apiRequest(`/workspaces/${workspaceId}/custom-roles`, {
-                    method: 'POST',
-                    body: JSON.stringify({ name: roleName.trim(), permissions: ['task:read', 'task:write', 'comment:write'] }),
-                  })
-                  setRoleName('')
-                  await loadTabData()
+                  try {
+                    await apiRequest(`/workspaces/${workspaceId}/custom-roles`, {
+                      method: 'POST',
+                      body: JSON.stringify({ name: roleName.trim(), permissions: ['task:read', 'task:write', 'comment:write'] }),
+                    })
+                    setRoleName('')
+                    await loadTabData()
+                    flash('Custom role ditambahkan.')
+                  } catch (err) {
+                    flashError(err, 'Gagal menambahkan custom role.')
+                  }
                 }}
                 className="flex gap-2"
               >
@@ -675,6 +750,46 @@ export function EnterpriseHubPanel({
                 </span>
               ))}
             </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-[#E6E8EC] bg-white p-5 lg:col-span-2">
+            <h3 className="text-sm font-semibold text-[#18181B]">Status Ketersediaan / Out of Office (OOO)</h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                try {
+                  if (authMode === 'api') {
+                    await apiRequest('/auth/availability', {
+                      method: 'PATCH',
+                      body: JSON.stringify({
+                        status_message: statusMessageDraft.trim() || null,
+                        out_of_office_until: oooUntilDraft || null,
+                      }),
+                    })
+                  }
+                  flash('Status ketersediaan diperbarui.')
+                } catch (err) {
+                  flashError(err, 'Gagal memperbarui status ketersediaan.')
+                }
+              }}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <input
+                value={statusMessageDraft}
+                onChange={(e) => setStatusMessageDraft(e.target.value)}
+                placeholder="Pesan status (mis: Fokus rilis / Cuti)..."
+                className="min-w-[220px] flex-1 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-1.5 text-xs focus:outline-none"
+              />
+              <input
+                type="date"
+                value={oooUntilDraft}
+                onChange={(e) => setOooUntilDraft(e.target.value)}
+                className="rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-1.5 text-xs focus:outline-none"
+              />
+              <button type="submit" className="rounded-xl bg-[#18181B] px-3.5 py-1.5 text-xs font-medium text-white">
+                Simpan Status
+              </button>
+            </form>
           </div>
         </div>
       )}

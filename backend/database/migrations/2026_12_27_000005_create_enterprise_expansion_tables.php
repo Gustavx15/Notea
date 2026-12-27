@@ -188,5 +188,29 @@ return new class extends Migration
         ] as $tbl) {
             Schema::dropIfExists($tbl);
         }
+
+        if (Schema::hasTable('time_entries') && Schema::hasColumn('time_entries', 'is_billable')) {
+            Schema::table('time_entries', fn (Blueprint $table) => $table->dropColumn('is_billable'));
+        }
+
+        if (Schema::hasTable('users')) {
+            $userCols = array_values(array_filter(
+                ['out_of_office_until', 'status_message', 'hourly_rate', 'two_factor_enabled', 'preferred_locale'],
+                fn (string $col) => Schema::hasColumn('users', $col)
+            ));
+            if ($userCols !== []) {
+                Schema::table('users', fn (Blueprint $table) => $table->dropColumn($userCols));
+            }
+        }
+
+        if (Schema::hasTable('tasks')) {
+            $taskCols = array_values(array_filter(
+                ['is_pinned', 'estimated_minutes', 'approval_status', 'severity', 'environment', 'steps_to_reproduce'],
+                fn (string $col) => Schema::hasColumn('tasks', $col)
+            ));
+            if ($taskCols !== []) {
+                Schema::table('tasks', fn (Blueprint $table) => $table->dropColumn($taskCols));
+            }
+        }
     }
 };

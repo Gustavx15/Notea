@@ -119,7 +119,10 @@ class EnterpriseController extends Controller
     {
         $this->authorizeProjectMember($request, $task->project);
         $data = $request->validate(['template_id' => ['required', 'integer']]);
-        $tpl = DB::table('checklist_templates')->where('id', $data['template_id'])->first();
+        $tpl = DB::table('checklist_templates')
+            ->where('id', $data['template_id'])
+            ->where('workspace_id', $task->project->workspace_id)
+            ->first();
         abort_unless($tpl, 404, 'Template tidak ditemukan.');
 
         $items = json_decode($tpl->items, true) ?? [];
@@ -143,7 +146,7 @@ class EnterpriseController extends Controller
     {
         $this->authorizeProjectMember($request, $project);
         $tasks = Task::where('project_id', $project->id)->with('column:id,name')->get();
-        $doneTasks = $tasks->filter(fn (Task $t) => in_array(strtolower($t->column?->name ?? ''), ['done', 'completed'], true));
+        $doneTasks = $tasks->filter(fn (Task $t) => $this->isDoneColumnName($t->column?->name));
 
         $avgCycleDays = $doneTasks->count() > 0
             ? round($doneTasks->avg(fn (Task $t) => max(1, (int) $t->created_at->diffInDays($t->completed_at ?? $t->updated_at))), 1)
@@ -152,7 +155,7 @@ class EnterpriseController extends Controller
         $sprints = Sprint::where('project_id', $project->id)->orderBy('id')->limit(6)->get()
             ->map(function (Sprint $s) use ($tasks) {
                 $sTasks = $tasks->where('sprint_id', $s->id);
-                $donePts = $sTasks->filter(fn (Task $t) => in_array(strtolower($t->column?->name ?? ''), ['done', 'completed'], true))->sum('story_points');
+                $donePts = $sTasks->filter(fn (Task $t) => $this->isDoneColumnName($t->column?->name))->sum('story_points');
 
                 return [
                     'name' => $s->name,
@@ -287,8 +290,12 @@ class EnterpriseController extends Controller
 
     public function publicBoardShow(string $token): JsonResponse
     {
-        $link = DB::table('public_board_links')->where('token', $token)->where('is_active', true)->first();
-        abort_unless($link, 404, 'Link board publik tidak aktif.');
+        $link = DB::table('public_board_links')
+            ->where('token', $token)
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->first();
+        abort_unless($link, 404, 'Link board publik tidak aktif atau sudah kedaluwarsa.');
 
         $project = Project::findOrFail($link->project_id);
         $board = Board::where('project_id', $project->id)->first();
@@ -406,7 +413,7 @@ class EnterpriseController extends Controller
         $this->authorizeProjectMember($request, $project);
         $tasks = Task::where('project_id', $project->id)->with('column:id,name')->get();
         $total = $tasks->count();
-        $done = $tasks->filter(fn (Task $t) => in_array(strtolower($t->column?->name ?? ''), ['done', 'completed'], true))->count();
+        $done = $tasks->filter(fn (Task $t) => $this->isDoneColumnName($t->column?->name))->count();
         $urgent = $tasks->where('priority', 'urgent')->count();
         $pct = $total > 0 ? round(($done / $total) * 100) : 0;
 
@@ -503,15 +510,21 @@ class EnterpriseController extends Controller
             'budget_amount' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'max:8'],
         ]);
-        DB::table('workspace_budgets')->updateOrInsert(
-            ['project_id' => $project->id],
-            [
-                'budget_hours' => $data['budget_hours'],
-                'budget_amount' => $data['budget_amount'] ?? 0,
-                'currency' => $data['currency'] ?? 'IDR',
-                'updated_at' => now(),
-            ]
-        );
+        $existingBudget = DB::table('workspace_budgets')->where('project_id', $project->id)->exists();
+        $payload = [
+            'budget_hours' => $data['budget_hours'],
+            'budget_amount' => $data['budget_amount'] ?? 0,
+            'currency' => $data['currency'] ?? 'IDR',
+            'updated_at' => now(),
+        ];
+        if ($existingBudget) {
+            DB::table('workspace_budgets')->where('project_id', $project->id)->update($payload);
+        } else {
+            DB::table('workspace_budgets')->insert($payload + [
+                'project_id' => $project->id,
+                'created_at' => now(),
+            ]);
+        }
 
         return response()->json(['message' => 'Budget diperbarui.']);
     }
@@ -619,5 +632,15 @@ class EnterpriseController extends Controller
     {
         $role = $workspace->roleFor($request->user());
         abort_unless(in_array($role, ['owner', 'project_manager'], true), 403, 'Hanya Owner atau Project Manager yang diizinkan.');
+    }
+
+    private function isDoneColumnName(?string $name): bool
+    {
+        $normalized = strtolower(trim($name ?? ''));
+        if ($normalized === '') {
+            return false;
+        }
+
+        return in_array($normalized, ['done', 'completed', 'selesai', 'shipped', 'closed', 'published', 'handoff'], true);
     }
 }
