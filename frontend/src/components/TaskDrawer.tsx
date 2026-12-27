@@ -1,14 +1,27 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   CheckSquare,
+  Download,
+  Loader2,
   MessageSquare,
+  Paperclip,
   Plus,
   Send,
   Square,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react'
 import type { Column, Label, Member, Task, TaskPriority } from '../types'
+
+export interface TaskAttachment {
+  id: number
+  file_name: string
+  mime_type: string
+  file_size: number
+  uploaded_by: string
+  created_at: string
+}
 
 interface TaskDrawerProps {
   task: Task | null
@@ -24,9 +37,20 @@ interface TaskDrawerProps {
   onToggleSubtask: (taskId: string, subtaskId: string) => void
   onDeleteSubtask: (taskId: string, subtaskId: string) => void
   onAddComment: (taskId: string, body: string) => void
+  attachments?: TaskAttachment[]
+  uploadingAttachment?: boolean
+  onUploadAttachment?: (taskId: string, file: File) => void
+  onDownloadAttachment?: (attachment: TaskAttachment) => void
+  onDeleteAttachment?: (attachmentId: number) => void
 }
 
 const PRIORITIES: TaskPriority[] = ['low', 'medium', 'high', 'urgent']
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
 
 export function TaskDrawer({
   task,
@@ -42,9 +66,15 @@ export function TaskDrawer({
   onToggleSubtask,
   onDeleteSubtask,
   onAddComment,
+  attachments = [],
+  uploadingAttachment = false,
+  onUploadAttachment,
+  onDownloadAttachment,
+  onDeleteAttachment,
 }: TaskDrawerProps) {
   const [newSubtask, setNewSubtask] = useState('')
   const [newComment, setNewComment] = useState('')
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   if (!task) return null
 
@@ -283,6 +313,87 @@ export function TaskDrawer({
                 <Plus className="h-3.5 w-3.5" />
                 Tambah
               </button>
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-slate-800 pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400">
+                <Paperclip className="h-3.5 w-3.5" />
+                Lampiran File ({attachments.length})
+              </span>
+              {onUploadAttachment && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) onUploadAttachment(task.id, file)
+                      e.target.value = ''
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingAttachment}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-indigo-500/50 hover:text-indigo-200 disabled:opacity-60"
+                  >
+                    {uploadingAttachment ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingAttachment ? 'Mengunggah...' : 'Upload File'}
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              {attachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/60 px-3 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-medium text-slate-200">
+                      {att.file_name}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {formatBytes(att.file_size)} • Diunggah oleh {att.uploaded_by}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {onDownloadAttachment && (
+                      <button
+                        type="button"
+                        onClick={() => onDownloadAttachment(att)}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-indigo-300"
+                        title="Unduh file"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {onDeleteAttachment && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAttachment(att.id)}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                        title="Hapus lampiran"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {attachments.length === 0 && (
+                <p className="text-xs text-slate-500">
+                  Belum ada lampiran. Maksimal 10 MB per file.
+                </p>
+              )}
             </div>
           </div>
 

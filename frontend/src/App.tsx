@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bell,
   CalendarRange,
-  CheckCircle2,
   ChevronDown,
-  Clock,
   FolderKanban,
   LayoutDashboard,
   ListTodo,
@@ -12,14 +10,15 @@ import {
   Menu,
   Plus,
   Search,
-  ShieldCheck,
   Users,
   X,
 } from 'lucide-react'
+import { AnalyticsPanel, type WorkspaceAnalytics } from './components/AnalyticsPanel'
 import { AuthView, type AuthUser } from './components/AuthView'
 import { CreateModal } from './components/CreateModal'
 import { KanbanBoard } from './components/KanbanBoard'
-import { TaskDrawer } from './components/TaskDrawer'
+import { TaskDrawer, type TaskAttachment } from './components/TaskDrawer'
+import { TeamPanel, type PendingInvitation } from './components/TeamPanel'
 import {
   COLUMNS,
   INITIAL_ACTIVITIES,
@@ -53,15 +52,6 @@ const AVATAR_PALETTE = [
   'bg-rose-500',
   'bg-sky-500',
 ]
-
-const ROLE_BADGE: Record<WorkspaceRole, { label: string; className: string }> = {
-  owner: { label: 'Owner', className: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
-  project_manager: {
-    label: 'Project Manager',
-    className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  },
-  member: { label: 'Member', className: 'bg-slate-800 text-slate-300 border-slate-700' },
-}
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -200,16 +190,22 @@ export default function App() {
   const [activities, setActivities] = useState<Activity[]>(INITIAL_ACTIVITIES)
   const [notifications, setNotifications] =
     useState<AppNotification[]>(INITIAL_NOTIFICATIONS)
+  const [analytics, setAnalytics] = useState<WorkspaceAnalytics | null>(null)
+  const [invitations, setInvitations] = useState<PendingInvitation[]>([])
+  const [attachments, setAttachments] = useState<TaskAttachment[]>([])
+  const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
   const loadWorkspaceMetaFromApi = useCallback(async (workspaceId: string) => {
-    const [membersRes, labelsRes, activitiesRes, notifRes] = await Promise.all([
+    const [membersRes, labelsRes, activitiesRes, notifRes, invRes, analyticsRes] = await Promise.all([
       apiRequest<{ data: ApiMember[] }>(`/workspaces/${workspaceId}/members`),
       apiRequest<{ data: ApiLabel[] }>(`/workspaces/${workspaceId}/labels`),
       apiRequest<{ data: ApiActivity[] }>(`/workspaces/${workspaceId}/activities`),
       apiRequest<{ data: ApiNotification[] }>('/notifications'),
+      apiRequest<{ data: PendingInvitation[] }>(`/workspaces/${workspaceId}/invitations`),
+      apiRequest<{ data: WorkspaceAnalytics }>(`/workspaces/${workspaceId}/analytics`),
     ])
 
     setMembers(
@@ -251,6 +247,9 @@ export default function App() {
         read: Boolean(n.read_at),
       })),
     )
+
+    setInvitations(invRes.data)
+    setAnalytics(analyticsRes.data)
   }, [])
 
   const loadBoardFromApi = useCallback(async (projectId: string, projectKey: string) => {
@@ -384,9 +383,30 @@ export default function App() {
     }
   }, [authMode, activeProject, activeWorkspaceId, loadBoardFromApi, loadWorkspaceMetaFromApi])
 
+  useEffect(() => {
+    if (authMode !== 'api' || !selectedTaskId) {
+      setAttachments([])
+      return
+    }
+    let cancelled = false
+    apiRequest<{ data: TaskAttachment[] }>(`/tasks/${selectedTaskId}/attachments`)
+      .then((res) => {
+        if (!cancelled) setAttachments(res.data)
+      })
+      .catch(() => {
+        if (!cancelled) setAttachments([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [authMode, selectedTaskId])
+
   const currentUserId = authMode === 'api' && authUser ? String(authUser.id) : CURRENT_USER_ID
   const currentUserName = authMode === 'api' && authUser ? authUser.name : 'Raka Pratama'
   const currentUserInitials = getInitials(currentUserName)
+  const myRole = members.find((m) => m.id === currentUserId)?.role ?? 'member'
+  const isOwner = authMode === 'demo' || myRole === 'owner'
+  const canManageTeam = isOwner || myRole === 'project_manager'
 
   const projectTasks = useMemo(() => {
     if (!activeProject) return []
@@ -411,16 +431,50 @@ export default function App() {
     ? tasks.filter((t) => t.projectId === activeProject.id).length
     : 0
   const doneColumnId = columns.find((c) => c.name.toLowerCase() === 'done')?.id ?? 'col-done'
-  const progressColumnId =
-    columns.find((c) => c.name.toLowerCase() === 'in progress')?.id ?? 'col-progress'
   const doneInProject = activeProject
     ? tasks.filter((t) => t.projectId === activeProject.id && t.columnId === doneColumnId).length
     : 0
-  const inProgressInProject = activeProject
-    ? tasks.filter((t) => t.projectId === activeProject.id && t.columnId === progressColumnId).length
-    : 0
   const completionPct =
     totalInProject > 0 ? Math.round((doneInProject / totalInProject) * 100) : 0
+
+  const effectiveAnalytics = useMemo<WorkspaceAnalytics>(() => {
+    if (authMode === 'api' && analytics) return analytics
+    const wsProjectIds = new Set(workspaceProjects.map((p) => p.id))
+    const wsTasks = tasks.filter((t) => wsProjectIds.has(t.projectId))
+    const doneTasks = wsTasks.filter((t) => t.columnId === doneColumnId).length
+    const todayIso = new Date().toISOString().slice(0, 10)
+    const overdueTasks = wsTasks.filter(
+      (t) => t.columnId !== doneColumnId && Boolean(t.dueDate) && t.dueDate < todayIso,
+    ).length
+
+    return {
+      total_projects: workspaceProjects.length,
+      total_tasks: wsTasks.length,
+      completed_tasks: doneTasks,
+      overdue_tasks: overdueTasks,
+      completion_rate: wsTasks.length > 0 ? Math.round((doneTasks / wsTasks.length) * 100) : 0,
+      by_priority: {
+        urgent: wsTasks.filter((t) => t.priority === 'urgent').length,
+        high: wsTasks.filter((t) => t.priority === 'high').length,
+        medium: wsTasks.filter((t) => t.priority === 'medium').length,
+        low: wsTasks.filter((t) => t.priority === 'low').length,
+      },
+      by_status: columns.map((col) => ({
+        name: col.name,
+        color: col.color,
+        count: wsTasks.filter((t) => t.columnId === col.id).length,
+      })),
+      workload: members.map((m, idx) => {
+        const assigned = wsTasks.filter((t) => t.assigneeIds.includes(m.id))
+        return {
+          user_id: Number(m.id) || idx + 1,
+          name: m.name,
+          total: assigned.length,
+          done: assigned.filter((t) => t.columnId === doneColumnId).length,
+        }
+      }),
+    }
+  }, [authMode, analytics, workspaceProjects, tasks, doneColumnId, columns, members])
 
   const handleWorkspaceChange = async (workspaceId: string) => {
     setActiveWorkspaceId(workspaceId)
@@ -744,6 +798,129 @@ export default function App() {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
     if (authMode === 'api') {
       apiRequest('/notifications/read-all', { method: 'POST' }).catch(() => {})
+    }
+  }
+
+  const handleInviteMember = async (email: string, role: WorkspaceRole): Promise<string> => {
+    if (authMode === 'api') {
+      const res = await apiRequest<{ message: string }>(
+        `/workspaces/${activeWorkspaceId}/invitations`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ email, role }),
+        },
+      )
+      await loadWorkspaceMetaFromApi(activeWorkspaceId)
+      return res.message
+    }
+
+    setInvitations((prev) => [
+      {
+        id: Date.now(),
+        email,
+        role,
+        invited_by: currentUserName,
+        created_at: new Date().toISOString(),
+      },
+      ...prev,
+    ])
+    return `Undangan demo dibuat untuk ${email}.`
+  }
+
+  const handleCancelInvitation = async (invitationId: number) => {
+    if (authMode === 'api') {
+      await apiRequest(`/workspaces/${activeWorkspaceId}/invitations/${invitationId}`, {
+        method: 'DELETE',
+      })
+      await loadWorkspaceMetaFromApi(activeWorkspaceId)
+      return
+    }
+    setInvitations((prev) => prev.filter((i) => i.id !== invitationId))
+  }
+
+  const handleChangeMemberRole = async (memberId: string, role: WorkspaceRole) => {
+    setMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, role } : m)),
+    )
+    if (authMode === 'api') {
+      await apiRequest(`/workspaces/${activeWorkspaceId}/members/${memberId}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      })
+      await loadWorkspaceMetaFromApi(activeWorkspaceId)
+    }
+  }
+
+  const handleRemoveMember = async (memberId: string) => {
+    setMembers((prev) => prev.filter((m) => m.id !== memberId))
+    if (authMode === 'api') {
+      await apiRequest(`/workspaces/${activeWorkspaceId}/members/${memberId}`, {
+        method: 'DELETE',
+      })
+      await loadWorkspaceMetaFromApi(activeWorkspaceId)
+    }
+  }
+
+  const handleUploadAttachment = async (taskId: string, file: File) => {
+    if (authMode !== 'api') {
+      setAttachments((prev) => [
+        {
+          id: Date.now(),
+          file_name: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          file_size: file.size,
+          uploaded_by: currentUserName,
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ])
+      return
+    }
+
+    setUploadingAttachment(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const token = getStoredToken()
+      const res = await fetch(`/api/tasks/${taskId}/attachments`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: formData,
+      })
+      if (!res.ok) return
+      const payload = (await res.json()) as { data: TaskAttachment }
+      setAttachments((prev) => [payload.data, ...prev])
+      loadWorkspaceMetaFromApi(activeWorkspaceId).catch(() => {})
+    } finally {
+      setUploadingAttachment(false)
+    }
+  }
+
+  const handleDownloadAttachment = async (attachment: TaskAttachment) => {
+    if (authMode !== 'api') return
+    const token = getStoredToken()
+    const res = await fetch(`/api/attachments/${attachment.id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) return
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = attachment.file_name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleDeleteAttachment = async (attachmentId: number) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== attachmentId))
+    if (authMode === 'api') {
+      await apiRequest(`/attachments/${attachmentId}`, { method: 'DELETE' }).catch(() => {})
     }
   }
 
@@ -1082,132 +1259,46 @@ export default function App() {
 
           {activeNav === 'overview' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  {
-                    label: 'Total Task Project',
-                    value: String(totalInProject),
-                    hint: activeProject?.key ?? '-',
-                    icon: FolderKanban,
-                    color: 'text-indigo-400',
-                  },
-                  {
-                    label: 'Sedang Dikerjakan',
-                    value: String(inProgressInProject),
-                    hint: 'Kolom In Progress',
-                    icon: Clock,
-                    color: 'text-amber-400',
-                  },
-                  {
-                    label: 'Selesai',
-                    value: String(doneInProject),
-                    hint: `${completionPct}% progress`,
-                    icon: CheckCircle2,
-                    color: 'text-emerald-400',
-                  },
-                  {
-                    label: 'Anggota Tim',
-                    value: String(members.length),
-                    hint: activeWorkspace.name,
-                    icon: Users,
-                    color: 'text-sky-400',
-                  },
-                ].map((stat) => {
-                  const Icon = stat.icon
-                  return (
-                    <div
-                      key={stat.label}
-                      className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-400">{stat.label}</span>
-                        <Icon className={`h-4 w-4 ${stat.color}`} />
+              <AnalyticsPanel analytics={effectiveAnalytics} />
+
+              <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5">
+                <h2 className="text-sm font-semibold text-white">
+                  Aktivitas Terbaru
+                </h2>
+                <div className="mt-4 space-y-3">
+                  {activities.slice(0, 8).map((act) => {
+                    const actor = members.find((m) => m.id === act.actorId)
+                    return (
+                      <div key={act.id} className="flex gap-2.5 text-xs">
+                        <span
+                          className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white ${
+                            actor?.color ?? 'bg-slate-700'
+                          }`}
+                        >
+                          {actor?.initials ?? '??'}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="leading-snug text-slate-300">
+                            <span className="font-medium text-white">
+                              {actor?.name ?? currentUserName}
+                            </span>{' '}
+                            {act.action}{' '}
+                            {act.taskKey && (
+                              <span className="font-mono text-indigo-300">
+                                {act.taskKey}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {act.createdAt}
+                          </p>
+                        </div>
                       </div>
-                      <p className="mt-2 text-2xl font-semibold text-white">
-                        {stat.value}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">{stat.hint}</p>
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 lg:col-span-2">
-                  <h2 className="text-sm font-semibold text-white">
-                    Distribusi Task per Kolom
-                  </h2>
-                  <div className="mt-4 space-y-3">
-                    {columns.map((col) => {
-                      const count = activeProject
-                        ? tasks.filter(
-                            (t) =>
-                              t.projectId === activeProject.id && t.columnId === col.id,
-                          ).length
-                        : 0
-                      const pct =
-                        totalInProject > 0
-                          ? Math.round((count / totalInProject) * 100)
-                          : 0
-                      return (
-                        <div key={col.id} className="space-y-1">
-                          <div className="flex justify-between text-xs">
-                            <span className="text-slate-300">{col.name}</span>
-                            <span className="text-slate-400">
-                              {count} task ({pct}%)
-                            </span>
-                          </div>
-                          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                            <div
-                              className="h-full rounded-full transition-all"
-                              style={{
-                                width: `${pct}%`,
-                                backgroundColor: col.color,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5">
-                  <h2 className="text-sm font-semibold text-white">
-                    Aktivitas Terbaru
-                  </h2>
-                  <div className="mt-4 space-y-3">
-                    {activities.slice(0, 6).map((act) => {
-                      const actor = members.find((m) => m.id === act.actorId)
-                      return (
-                        <div key={act.id} className="flex gap-2.5 text-xs">
-                          <span
-                            className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white ${
-                              actor?.color ?? 'bg-slate-700'
-                            }`}
-                          >
-                            {actor?.initials ?? '??'}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="leading-snug text-slate-300">
-                              <span className="font-medium text-white">
-                                {actor?.name ?? currentUserName}
-                              </span>{' '}
-                              {act.action}{' '}
-                              {act.taskKey && (
-                                <span className="font-mono text-indigo-300">
-                                  {act.taskKey}
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              {act.createdAt}
-                            </p>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                    )
+                  })}
+                  {activities.length === 0 && (
+                    <p className="text-xs text-slate-500">Belum ada aktivitas.</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -1293,50 +1384,18 @@ export default function App() {
           )}
 
           {activeNav === 'team' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">
-                  Anggota &amp; Role ({activeWorkspace.name})
-                </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1 text-xs text-slate-400 ring-1 ring-slate-800">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                  RBAC aktif
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {members.map((member) => {
-                  const badge = ROLE_BADGE[member.role]
-                  return (
-                    <div
-                      key={member.id}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${member.color}`}
-                        >
-                          {member.initials}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-white">
-                            {member.name}
-                          </p>
-                          <p className="truncate text-xs text-slate-400">
-                            {member.title} • {member.email}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.className}`}
-                      >
-                        {badge.label}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
+            <TeamPanel
+              workspaceName={activeWorkspace.name}
+              members={members}
+              invitations={invitations}
+              currentUserId={currentUserId}
+              canManage={canManageTeam}
+              isOwner={isOwner}
+              onInvite={handleInviteMember}
+              onCancelInvitation={handleCancelInvitation}
+              onChangeRole={handleChangeMemberRole}
+              onRemoveMember={handleRemoveMember}
+            />
           )}
 
           {activeNav === 'notifications' && (
@@ -1393,6 +1452,11 @@ export default function App() {
         onToggleSubtask={handleToggleSubtask}
         onDeleteSubtask={handleDeleteSubtask}
         onAddComment={handleAddComment}
+        attachments={attachments}
+        uploadingAttachment={uploadingAttachment}
+        onUploadAttachment={handleUploadAttachment}
+        onDownloadAttachment={handleDownloadAttachment}
+        onDeleteAttachment={handleDeleteAttachment}
       />
 
       <CreateModal
