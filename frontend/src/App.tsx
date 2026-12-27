@@ -837,36 +837,62 @@ export default function App() {
     )
   }
 
-  return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
-      {mobileMenuOpen && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setMobileMenuOpen(false)} />}
+  const totalPoints = projectTasks.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0)
+  const doneColIds = new Set(
+    columns.filter((c) => c.name.toLowerCase() === 'done' || c.name.toLowerCase() === 'completed').map((c) => c.id),
+  )
+  const donePoints = projectTasks
+    .filter((t) => doneColIds.has(t.columnId))
+    .reduce((sum, t) => sum + (t.storyPoints ?? 0), 0)
+  const urgentCount = projectTasks.filter((t) => t.priority === 'urgent').length
+  const highCount = projectTasks.filter((t) => t.priority === 'high').length
+  const ringCircumference = 2 * Math.PI * 18
+  const ringOffset = ringCircumference - (completionPct / 100) * ringCircumference
 
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-800/80 bg-slate-950 transition-transform lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-4">
+  const projectTabs: { id: NavSection; label: string }[] = [
+    { id: 'board', label: 'Board' },
+    { id: 'backlog', label: 'Backlog' },
+    { id: 'timeline', label: 'Timeline' },
+    { id: 'calendar', label: 'Calendar' },
+    { id: 'files', label: 'Files' },
+    { id: 'overview', label: 'Analytics' },
+  ]
+
+  return (
+    <div className="bento-light flex min-h-screen bg-[#F4F5F7] text-[#18181B]">
+      {mobileMenuOpen && <div className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[1px] lg:hidden" onClick={() => setMobileMenuOpen(false)} />}
+
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[#E6E8EC] bg-white transition-transform lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex h-16 items-center justify-between border-b border-[#F1F2F4] px-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 font-bold text-white shadow-lg shadow-indigo-600/25">Z</div>
+            <div className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] p-1.5">
+              <span className="rounded-[2px] bg-[#18181B]" />
+              <span className="rounded-[2px] bg-[#93C5FD]" />
+              <span className="rounded-[2px] bg-[#FDBA74]" />
+              <span className="rounded-[2px] bg-[#86EFAC]" />
+            </div>
             <div>
-              <p className="text-sm font-semibold tracking-tight text-white">Zanz</p>
-              <p className="text-[10px] text-slate-400">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
+              <p className="text-sm font-semibold tracking-tight text-[#18181B]">Zanz</p>
+              <p className="text-[10px] text-[#6B7280]">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
             </div>
           </div>
-          <button type="button" onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 lg:hidden"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-[#6B7280] hover:bg-[#F4F5F7] lg:hidden"><X className="h-4 w-4" /></button>
         </div>
 
         <div className="p-3">
-          <div className="mb-1 flex items-center justify-between px-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Workspace</span>
-            <button type="button" onClick={() => setCreateModalType('workspace')} title="Buat Workspace Baru" className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-indigo-300"><Plus className="h-3.5 w-3.5" /></button>
+          <div className="mb-1.5 flex items-center justify-between px-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B919C]">Workspace</span>
+            <button type="button" onClick={() => setCreateModalType('workspace')} title="Buat Workspace Baru" className="rounded p-0.5 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#18181B]"><Plus className="h-3.5 w-3.5" /></button>
           </div>
           <div className="relative">
-            <select value={activeWorkspace.id} onChange={(e) => handleWorkspaceChange(e.target.value)} className="w-full appearance-none rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 pr-8 text-sm font-medium text-slate-100 focus:outline-none">
+            <select value={activeWorkspace.id} onChange={(e) => handleWorkspaceChange(e.target.value)} className="w-full appearance-none rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-2 pr-8 text-xs font-semibold text-[#18181B] focus:border-[#18181B] focus:outline-none">
               {workspaces.map((ws) => (<option key={ws.id} value={ws.id}>{ws.name} ({ws.plan})</option>))}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
           </div>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeNav === item.id
@@ -875,20 +901,20 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => { setActiveNav(item.id); setMobileMenuOpen(false) }}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs font-medium transition ${isActive ? 'bg-indigo-600/15 text-indigo-300 ring-1 ring-indigo-500/30' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'}`}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs transition ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
               >
-                <span className="flex items-center gap-2.5"><Icon className="h-3.5 w-3.5" />{item.label}</span>
-                {item.id === 'notifications' && unreadCount > 0 && <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadCount}</span>}
+                <span className="flex items-center gap-2.5"><Icon className={`h-3.5 w-3.5 ${isActive ? 'text-[#18181B]' : 'text-[#9CA3AF]'}`} />{item.label}</span>
+                {item.id === 'notifications' && unreadCount > 0 && <span className="rounded-full bg-[#18181B] px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadCount}</span>}
               </button>
             )
           })}
 
           <div className="pt-4">
-            <div className="mb-1 flex items-center justify-between px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Projects</span>
-              <button type="button" onClick={() => setCreateModalType('project')} className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-indigo-300"><Plus className="h-3.5 w-3.5" /></button>
+            <div className="mb-1.5 flex items-center justify-between px-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B919C]">Projects</span>
+              <button type="button" onClick={() => setCreateModalType('project')} className="rounded p-0.5 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#18181B]"><Plus className="h-3.5 w-3.5" /></button>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {workspaceProjects.map((project) => (
                 <button
                   key={project.id}
@@ -899,9 +925,9 @@ export default function App() {
                     setMobileMenuOpen(false)
                     if (authMode === 'api') await loadBoardFromApi(project.id, project.key)
                   }}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition ${activeProject?.id === project.id ? 'bg-slate-900 font-medium text-white' : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-200'}`}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition ${activeProject?.id === project.id ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
                 >
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: project.color }} />
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: project.color }} />
                   <span className="truncate">{project.name}</span>
                 </button>
               ))}
@@ -909,59 +935,162 @@ export default function App() {
           </div>
         </nav>
 
-        <div className="border-t border-slate-800/80 p-3">
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900/70 p-2.5">
+        <div className="border-t border-[#F1F2F4] p-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] p-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500 text-xs font-semibold text-white">{currentUserInitials}</span>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#18181B] text-xs font-semibold text-white">{currentUserInitials}</span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-100">{currentUserName}</p>
-                <p className="truncate text-[10px] text-slate-400">{authMode === 'api' ? 'Terhubung API' : 'Demo Lokal'}</p>
+                <p className="truncate text-xs font-semibold text-[#18181B]">{currentUserName}</p>
+                <p className="truncate text-[10px] text-[#6B7280]">{authMode === 'api' ? 'Terhubung API' : 'Demo Lokal'}</p>
               </div>
             </div>
-            <button type="button" onClick={handleLogout} title="Keluar" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-rose-300"><LogOut className="h-4 w-4" /></button>
+            <button type="button" onClick={handleLogout} title="Keluar" className="rounded-lg p-1.5 text-[#6B7280] hover:bg-[#EAECEF] hover:text-[#BE123C]"><LogOut className="h-4 w-4" /></button>
           </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-950/90 px-4 backdrop-blur lg:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <button type="button" onClick={() => setMobileMenuOpen(true)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 lg:hidden"><Menu className="h-5 w-5" /></button>
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold text-white">{activeProject ? activeProject.name : activeWorkspace.name}</h1>
-              <p className="truncate text-xs text-slate-400">{activeWorkspace.name}{activeProject ? ` • ${activeProject.key}` : ''}</p>
+        <header className="sticky top-0 z-20 border-b border-[#E6E8EC] bg-white/95 px-4 backdrop-blur lg:px-6">
+          <div className="flex h-16 items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <button type="button" onClick={() => setMobileMenuOpen(true)} className="rounded-lg p-1.5 text-[#6B7280] hover:bg-[#F4F5F7] lg:hidden"><Menu className="h-5 w-5" /></button>
+              <div className="min-w-0">
+                <h1 className="truncate text-[15px] font-semibold tracking-tight text-[#18181B]">{activeProject ? activeProject.name : activeWorkspace.name}</h1>
+                <p className="truncate text-[11px] text-[#6B7280]">{activeWorkspace.name}{activeProject ? ` / ${activeProject.key}` : ''}</p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative hidden sm:block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-40 rounded-xl border border-slate-800 bg-slate-900 py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none md:w-52" />
-            </div>
             {activeProject && (
-              <>
-                <button type="button" onClick={handleExportCsv} title="Export CSV" className="hidden rounded-xl border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 sm:inline-flex"><Download className="h-4 w-4" /></button>
-                <button type="button" onClick={() => setBoardSettingsOpen(true)} title="Pengaturan Board, Kolom & Label" className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"><SlidersHorizontal className="h-4 w-4" /></button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveNav('board')
-                    const todoCol = columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
-                    if (todoCol) handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-                >
-                  <Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Task Baru</span>
-                </button>
-              </>
+              <div className="hidden items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 xl:flex">
+                {projectTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveNav(tab.id)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      activeNav === tab.id
+                        ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                        : 'text-[#6B7280] hover:text-[#18181B]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             )}
+
+            <div className="flex items-center gap-2">
+              <div className="relative hidden sm:block">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
+                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-40 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] py-1.5 pl-8 pr-3 text-xs text-[#18181B] placeholder:text-[#9CA3AF] focus:border-[#18181B] focus:bg-white focus:outline-none md:w-52" />
+              </div>
+              {activeProject && (
+                <>
+                  <button type="button" onClick={handleExportCsv} title="Export CSV" className="hidden rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7] sm:inline-flex"><Download className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setBoardSettingsOpen(true)} title="Pengaturan Board, Kolom & Label" className="inline-flex rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7]"><SlidersHorizontal className="h-4 w-4" /></button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveNav('board')
+                      const todoCol = columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
+                      if (todoCol) handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#18181B] px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#27272A]"
+                  >
+                    <Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Task Baru</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
           {activeNav === 'board' && activeProject && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Bento Modular Summary Strip */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="flex items-center gap-3.5 rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+                    <svg className="h-12 w-12 -rotate-90" viewBox="0 0 44 44">
+                      <circle cx="22" cy="22" r="18" fill="none" stroke="#EEF2F6" strokeWidth="4.5" />
+                      <circle
+                        cx="22"
+                        cy="22"
+                        r="18"
+                        fill="none"
+                        stroke="#10B981"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCircumference}
+                        strokeDashoffset={ringOffset}
+                      />
+                    </svg>
+                    <span className="absolute text-[11px] font-bold text-[#18181B]">{completionPct}%</span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-[#6B7280]">Sprint Progress</p>
+                    <p className="truncate text-sm font-semibold text-[#18181B]">{doneInProject} dari {totalInProject} task selesai</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col justify-between rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-medium text-[#6B7280]">Story Points</p>
+                    <span className="rounded-full bg-[#EFF6FC] px-2 py-0.5 text-[10px] font-medium text-[#1D4ED8]">{sprints.find((s) => s.status === 'active')?.name ?? 'All tasks'}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-xl font-bold tracking-tight text-[#18181B]">{donePoints}</span>
+                    <span className="text-xs text-[#6B7280]">/ {totalPoints} pts selesai</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col justify-between rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <p className="text-[11px] font-medium text-[#6B7280]">Fokus Prioritas</p>
+                  <div className="mt-1.5 flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF1F2] px-2.5 py-1 text-xs font-semibold text-[#BE123C]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#E11D48]" />
+                      {urgentCount} Urgent
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFBEB] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
+                      {highCount} High
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div>
+                    <p className="text-[11px] font-medium text-[#6B7280]">Tim Aktif</p>
+                    <div className="mt-1.5 flex -space-x-2">
+                      {members.slice(0, 5).map((m) => (
+                        <span
+                          key={m.id}
+                          title={m.name}
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 ring-white ${m.color}`}
+                        >
+                          {m.initials}
+                        </span>
+                      ))}
+                      {members.length > 5 && (
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F4F5F7] text-[10px] font-semibold text-[#52525B] ring-2 ring-white">
+                          +{members.length - 5}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav('team')}
+                    className="rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-1.5 text-xs font-medium text-[#18181B] transition hover:bg-[#F1F2F4]"
+                  >
+                    Kelola
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6E8EC] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
                 <div className="flex flex-wrap items-center gap-2">
                   {boards.length > 1 && (
                     <select
@@ -971,40 +1100,40 @@ export default function App() {
                         setActiveBoardId(id)
                         if (authMode === 'api') loadBoardFromApi(activeProject.id, activeProject.key, id)
                       }}
-                      className="rounded-lg border border-indigo-500/40 bg-indigo-950/40 px-2.5 py-1 text-xs font-medium text-indigo-200 focus:outline-none"
+                      className="rounded-lg border border-[#D5D8DE] bg-[#F4F5F7] px-2.5 py-1 text-xs font-semibold text-[#18181B] focus:outline-none"
                     >
                       {boards.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
                     </select>
                   )}
-                  <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                  <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] focus:outline-none">
                     <option value="all">Semua Priority</option>
                     <option value="urgent">Urgent</option>
                     <option value="high">High</option>
                     <option value="medium">Medium</option>
                     <option value="low">Low</option>
                   </select>
-                  <select value={issueTypeFilter} onChange={(e) => setIssueTypeFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                  <select value={issueTypeFilter} onChange={(e) => setIssueTypeFilter(e.target.value)} className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] focus:outline-none">
                     <option value="all">Semua Tipe</option>
                     <option value="epic">Epic</option>
                     <option value="story">Story</option>
                     <option value="task">Task</option>
                     <option value="bug">Bug</option>
                   </select>
-                  <select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                  <select value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] focus:outline-none">
                     <option value="all">Semua Assignee</option>
                     {members.map((m) => (<option key={m.id} value={m.id}>{m.name}</option>))}
                   </select>
-                  <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                  <select value={labelFilter} onChange={(e) => setLabelFilter(e.target.value)} className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] focus:outline-none">
                     <option value="all">Semua Label</option>
                     {labels.map((l) => (<option key={l.id} value={l.id}>{l.name}</option>))}
                   </select>
-                  <select value={sprintFilter} onChange={(e) => setSprintFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-300">
+                  <select value={sprintFilter} onChange={(e) => setSprintFilter(e.target.value)} className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2.5 py-1 text-xs font-medium text-[#3F3F46] focus:outline-none">
                     <option value="all">Semua Sprint</option>
                     <option value="backlog">Backlog</option>
                     {sprints.map((s) => (<option key={s.id} value={String(s.id)}>{s.name}</option>))}
                   </select>
                 </div>
-                <span className="text-xs text-slate-400"><strong className="text-slate-200">{doneInProject}</strong>/{totalInProject} selesai ({completionPct}%)</span>
+                <span className="text-xs text-[#6B7280]"><strong className="font-semibold text-[#18181B]">{doneInProject}</strong>/{totalInProject} selesai ({completionPct}%)</span>
               </div>
 
               <KanbanBoard columns={columns} tasks={projectTasks} members={members} labels={labels} onMoveTask={handleMoveTask} onSelectTask={(task) => setSelectedTaskId(task.id)} onQuickAddTask={handleQuickAddTask} />
