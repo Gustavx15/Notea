@@ -22,6 +22,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   Table,
   Users,
@@ -37,6 +38,7 @@ import { CalendarPanel } from './components/CalendarPanel'
 import { CommandPalette } from './components/CommandPalette'
 import { CreateModal } from './components/CreateModal'
 import { DocsWikiPanel } from './components/DocsWikiPanel'
+import { EnterpriseHubPanel } from './components/EnterpriseHubPanel'
 import { FileHubPanel } from './components/FileHubPanel'
 import { KanbanBoard } from './components/KanbanBoard'
 import { ListTableView } from './components/ListTableView'
@@ -117,6 +119,7 @@ const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard }
   { id: 'archive', label: 'Archive / Trash', icon: Archive },
   { id: 'automations', label: 'Automations', icon: Zap },
   { id: 'webhooks', label: 'Webhooks & Intake', icon: Webhook },
+  { id: 'enterprise', label: 'Enterprise Suite', icon: Sparkles },
   { id: 'team', label: 'Team & Roles', icon: Users },
   { id: 'admin', label: 'Audit Logs', icon: Shield },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -942,6 +945,7 @@ export default function App() {
     { id: 'files', label: 'Files' },
     { id: 'workload', label: 'Workload' },
     { id: 'releases', label: 'Releases' },
+    { id: 'enterprise', label: 'Enterprise' },
   ]
 
   return (
@@ -1530,6 +1534,21 @@ export default function App() {
                     body: JSON.stringify(payload),
                   })
                   await loadWorkspaceMetaFromApi(activeWorkspaceId)
+                }
+              }}
+            />
+          )}
+
+          {activeNav === 'enterprise' && activeProject && (
+            <EnterpriseHubPanel
+              authMode={authMode}
+              workspaceId={activeWorkspaceId}
+              projectId={activeProject.id}
+              projectName={activeProject.name}
+              canManage={canManageTeam}
+              onTaskCreated={async () => {
+                if (authMode === 'api') {
+                  await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
                 }
               }}
             />

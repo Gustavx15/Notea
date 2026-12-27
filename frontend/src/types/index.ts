@@ -20,6 +20,7 @@ export type NavSection =
   | 'team'
   | 'notifications'
   | 'settings'
+  | 'enterprise'
 
 export interface Member {
   id: string

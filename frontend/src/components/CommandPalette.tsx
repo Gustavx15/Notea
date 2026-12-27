@@ -29,6 +29,7 @@ const VIEW_SHORTCUTS: { id: NavSection; label: string }[] = [
   { id: 'automations', label: 'Automations' },
   { id: 'team', label: 'Team & Roles' },
   { id: 'admin', label: 'Audit & Admin' },
+  { id: 'enterprise', label: 'Enterprise Suite' },
   { id: 'settings', label: 'Profile Settings' },
 ]
 
