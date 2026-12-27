@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppNotification;
 use App\Models\Board;
 use App\Models\Column;
 use App\Models\Project;
@@ -46,7 +47,7 @@ class WorkspaceController extends Controller
                 'joined_at' => now(),
             ]);
 
-            return $ws;
+            return $ws->loadCount(['members', 'projects']);
         });
 
         return response()->json(['data' => $workspace], 201);
@@ -54,11 +55,7 @@ class WorkspaceController extends Controller
 
     public function projects(Request $request, Workspace $workspace): JsonResponse
     {
-        abort_unless(
-            $workspace->members()->where('users.id', $request->user()->id)->exists(),
-            403,
-            'Kamu bukan anggota workspace ini.'
-        );
+        $this->authorizeWorkspaceMember($request, $workspace);
 
         $projects = $workspace->projects()
             ->withCount('tasks')
@@ -121,5 +118,92 @@ class WorkspaceController extends Controller
         });
 
         return response()->json(['data' => $project], 201);
+    }
+
+    public function members(Request $request, Workspace $workspace): JsonResponse
+    {
+        $this->authorizeWorkspaceMember($request, $workspace);
+
+        $members = $workspace->members()
+            ->select('users.id', 'users.name', 'users.email', 'users.avatar_url')
+            ->get()
+            ->map(fn ($user) => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'avatar_url' => $user->avatar_url,
+                'role' => $user->pivot->role,
+            ]);
+
+        return response()->json(['data' => $members]);
+    }
+
+    public function labels(Request $request, Workspace $workspace): JsonResponse
+    {
+        $this->authorizeWorkspaceMember($request, $workspace);
+
+        $labels = $workspace->labels()
+            ->select('id', 'name', 'color', 'project_id')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['data' => $labels]);
+    }
+
+    public function activities(Request $request, Workspace $workspace): JsonResponse
+    {
+        $this->authorizeWorkspaceMember($request, $workspace);
+
+        $activities = $workspace->activities()
+            ->with(['actor:id,name,email', 'task:id,task_number,project_id', 'task.project:id,key'])
+            ->limit(25)
+            ->get()
+            ->map(function ($activity) {
+                $taskKey = null;
+                if ($activity->task && $activity->task->project) {
+                    $taskKey = $activity->task->project->key . '-' . $activity->task->task_number;
+                } elseif (isset($activity->metadata['task_key'])) {
+                    $taskKey = $activity->metadata['task_key'];
+                }
+
+                return [
+                    'id' => $activity->id,
+                    'actor_id' => $activity->actor_id,
+                    'actor_name' => $activity->actor?->name ?? 'User',
+                    'action' => $activity->action,
+                    'task_key' => $taskKey,
+                    'created_at' => optional($activity->created_at)->toIso8601String(),
+                ];
+            });
+
+        return response()->json(['data' => $activities]);
+    }
+
+    public function notifications(Request $request): JsonResponse
+    {
+        $notifications = AppNotification::where('user_id', $request->user()->id)
+            ->latest('created_at')
+            ->limit(30)
+            ->get();
+
+        return response()->json(['data' => $notifications]);
+    }
+
+    public function markAllNotificationsRead(Request $request): JsonResponse
+    {
+        AppNotification::where('user_id', $request->user()->id)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return response()->json(['message' => 'Semua notifikasi ditandai dibaca.']);
+    }
+
+    private function authorizeWorkspaceMember(Request $request, Workspace $workspace): void
+    {
+        abort_unless(
+            $workspace->members()->where('users.id', $request->user()->id)->exists(),
+            403,
+            'Kamu bukan anggota workspace ini.'
+        );
     }
 }

@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\TaskBoardUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
+use App\Models\AppNotification;
 use App\Models\Column;
 use App\Models\Comment;
 use App\Models\Project;
+use App\Models\Subtask;
 use App\Models\Task;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,12 +81,15 @@ class TaskController extends Controller
             'created_at' => now(),
         ]);
 
+        $this->broadcastBoard($project->id, 'task.created', ['task_id' => $task->id]);
+
         return response()->json(['data' => $task->load(['assignees:id,name,email', 'labels', 'subtasks'])], 201);
     }
 
     public function update(Request $request, Task $task): JsonResponse
     {
-        $this->authorizeMember($request, $task->project);
+        $project = $task->project;
+        $this->authorizeMember($request, $project);
 
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:255'],
@@ -97,15 +103,32 @@ class TaskController extends Controller
             'label_ids.*' => ['integer', 'exists:labels,id'],
         ]);
 
+        $oldAssignees = $task->assignees()->pluck('users.id')->all();
         $task->update(collect($data)->except(['assignee_ids', 'label_ids'])->toArray());
 
         if (array_key_exists('assignee_ids', $data)) {
             $task->assignees()->sync($data['assignee_ids']);
+            $added = array_diff($data['assignee_ids'], $oldAssignees);
+            foreach ($added as $userId) {
+                if ((int) $userId !== (int) $request->user()->id) {
+                    AppNotification::create([
+                        'workspace_id' => $project->workspace_id,
+                        'user_id' => $userId,
+                        'type' => 'task_assigned',
+                        'title' => 'Task baru ditugaskan',
+                        'body' => $request->user()->name . ' menugaskan kamu pada ' . $project->key . '-' . $task->task_number . ' (' . $task->title . ').',
+                        'data' => ['task_id' => $task->id],
+                        'created_at' => now(),
+                    ]);
+                }
+            }
         }
 
         if (array_key_exists('label_ids', $data)) {
             $task->labels()->sync($data['label_ids']);
         }
+
+        $this->broadcastBoard($project->id, 'task.updated', ['task_id' => $task->id]);
 
         return response()->json(['data' => $task->load(['assignees:id,name,email', 'labels', 'subtasks'])]);
     }
@@ -139,6 +162,11 @@ class TaskController extends Controller
             'created_at' => now(),
         ]);
 
+        $this->broadcastBoard($project->id, 'task.moved', [
+            'task_id' => $task->id,
+            'column_id' => $targetColumn->id,
+        ]);
+
         return response()->json(['data' => $task]);
     }
 
@@ -152,9 +180,60 @@ class TaskController extends Controller
             'Kamu tidak memiliki izin untuk menghapus task ini.'
         );
 
+        $taskId = $task->id;
         $task->delete();
 
+        $this->broadcastBoard($project->id, 'task.deleted', ['task_id' => $taskId]);
+
         return response()->json(['message' => 'Task berhasil dihapus.']);
+    }
+
+    public function storeSubtask(Request $request, Task $task): JsonResponse
+    {
+        $this->authorizeMember($request, $task->project);
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+        ]);
+
+        $position = (int) ($task->subtasks()->max('position') ?? -1) + 1;
+        $subtask = Subtask::create([
+            'task_id' => $task->id,
+            'title' => $data['title'],
+            'is_completed' => false,
+            'position' => $position,
+        ]);
+
+        $this->broadcastBoard($task->project_id, 'subtask.created', ['task_id' => $task->id]);
+
+        return response()->json(['data' => $subtask], 201);
+    }
+
+    public function toggleSubtask(Request $request, Subtask $subtask): JsonResponse
+    {
+        $this->authorizeMember($request, $subtask->task->project);
+
+        $next = ! $subtask->is_completed;
+        $subtask->update([
+            'is_completed' => $next,
+            'completed_by' => $next ? $request->user()->id : null,
+            'completed_at' => $next ? now() : null,
+        ]);
+
+        $this->broadcastBoard($subtask->task->project_id, 'subtask.toggled', ['task_id' => $subtask->task_id]);
+
+        return response()->json(['data' => $subtask]);
+    }
+
+    public function destroySubtask(Request $request, Subtask $subtask): JsonResponse
+    {
+        $projectId = $subtask->task->project_id;
+        $this->authorizeMember($request, $subtask->task->project);
+        $subtask->delete();
+
+        $this->broadcastBoard($projectId, 'subtask.deleted', ['task_id' => $subtask->task_id]);
+
+        return response()->json(['message' => 'Subtask dihapus.']);
     }
 
     public function storeComment(Request $request, Task $task): JsonResponse
@@ -186,7 +265,32 @@ class TaskController extends Controller
             'created_at' => now(),
         ]);
 
+        foreach ($task->assignees()->pluck('users.id') as $assigneeId) {
+            if ((int) $assigneeId !== (int) $request->user()->id) {
+                AppNotification::create([
+                    'workspace_id' => $project->workspace_id,
+                    'user_id' => $assigneeId,
+                    'type' => 'comment_added',
+                    'title' => 'Komentar baru di ' . $project->key . '-' . $task->task_number,
+                    'body' => $request->user()->name . ': ' . mb_strimwidth($data['body'], 0, 90, '...'),
+                    'data' => ['task_id' => $task->id, 'comment_id' => $comment->id],
+                    'created_at' => now(),
+                ]);
+            }
+        }
+
+        $this->broadcastBoard($project->id, 'comment.added', ['task_id' => $task->id]);
+
         return response()->json(['data' => $comment->load('author:id,name,email')], 201);
+    }
+
+    private function broadcastBoard(int $projectId, string $eventType, array $payload = []): void
+    {
+        try {
+            broadcast(new TaskBoardUpdated($projectId, $eventType, $payload));
+        } catch (\Throwable) {
+            // Jangan gagalkan request API jika server Reverb sedang offline
+        }
     }
 
     private function authorizeMember(Request $request, Project $project): void

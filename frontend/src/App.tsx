@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { AuthView, type AuthUser } from './components/AuthView'
+import { CreateModal } from './components/CreateModal'
 import { KanbanBoard } from './components/KanbanBoard'
 import { TaskDrawer } from './components/TaskDrawer'
 import {
@@ -30,6 +31,7 @@ import {
   WORKSPACES,
 } from './data/seedData'
 import { apiRequest, getStoredToken, setStoredToken } from './lib/api'
+import { getEcho } from './lib/echo'
 import type {
   Activity,
   AppNotification,
@@ -44,6 +46,13 @@ import type {
 } from './types'
 
 const CURRENT_USER_ID = 'u-1'
+const AVATAR_PALETTE = [
+  'bg-indigo-500',
+  'bg-emerald-500',
+  'bg-amber-500',
+  'bg-rose-500',
+  'bg-sky-500',
+]
 
 const ROLE_BADGE: Record<WorkspaceRole, { label: string; className: string }> = {
   owner: { label: 'Owner', className: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
@@ -73,6 +82,17 @@ function formatDate(iso: string) {
   })
 }
 
+function formatRelative(iso: string) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000)
+  if (diffMin < 1) return 'Baru saja'
+  if (diffMin < 60) return `${diffMin} menit lalu`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr} jam lalu`
+  return formatDate(iso)
+}
+
 function getInitials(name: string) {
   return name
     .split(' ')
@@ -97,6 +117,36 @@ interface ApiProject {
   description?: string | null
   status: 'active' | 'completed' | 'archived'
   color: string
+}
+
+interface ApiMember {
+  id: number
+  name: string
+  email: string
+  role: WorkspaceRole
+}
+
+interface ApiLabel {
+  id: number
+  name: string
+  color: string
+}
+
+interface ApiActivity {
+  id: number
+  actor_id: number
+  actor_name: string
+  action: string
+  task_key?: string | null
+  created_at: string
+}
+
+interface ApiNotification {
+  id: number
+  title: string
+  body?: string | null
+  read_at?: string | null
+  created_at: string
 }
 
 interface ApiTask {
@@ -144,6 +194,7 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState(PROJECTS[0].id)
   const [activeNav, setActiveNav] = useState<NavSection>('board')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [createModalType, setCreateModalType] = useState<'workspace' | 'project' | null>(null)
 
   const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS)
   const [activities, setActivities] = useState<Activity[]>(INITIAL_ACTIVITIES)
@@ -152,6 +203,55 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+
+  const loadWorkspaceMetaFromApi = useCallback(async (workspaceId: string) => {
+    const [membersRes, labelsRes, activitiesRes, notifRes] = await Promise.all([
+      apiRequest<{ data: ApiMember[] }>(`/workspaces/${workspaceId}/members`),
+      apiRequest<{ data: ApiLabel[] }>(`/workspaces/${workspaceId}/labels`),
+      apiRequest<{ data: ApiActivity[] }>(`/workspaces/${workspaceId}/activities`),
+      apiRequest<{ data: ApiNotification[] }>('/notifications'),
+    ])
+
+    setMembers(
+      membersRes.data.map((m) => ({
+        id: String(m.id),
+        name: m.name,
+        email: m.email,
+        initials: getInitials(m.name),
+        role: m.role,
+        color: AVATAR_PALETTE[m.id % AVATAR_PALETTE.length],
+        title: m.role === 'owner' ? 'Workspace Owner' : m.role === 'project_manager' ? 'Project Manager' : 'Member',
+      })),
+    )
+
+    setLabels(
+      labelsRes.data.map((l) => ({
+        id: String(l.id),
+        name: l.name,
+        color: l.color,
+      })),
+    )
+
+    setActivities(
+      activitiesRes.data.map((a) => ({
+        id: String(a.id),
+        actorId: String(a.actor_id),
+        action: a.action,
+        taskKey: a.task_key ?? undefined,
+        createdAt: formatRelative(a.created_at),
+      })),
+    )
+
+    setNotifications(
+      notifRes.data.map((n) => ({
+        id: String(n.id),
+        title: n.title,
+        body: n.body ?? '',
+        createdAt: formatRelative(n.created_at),
+        read: Boolean(n.read_at),
+      })),
+    )
+  }, [])
 
   const loadBoardFromApi = useCallback(async (projectId: string, projectKey: string) => {
     const res = await apiRequest<ApiBoardResponse>(`/projects/${projectId}/board`)
@@ -162,36 +262,9 @@ export default function App() {
       position: c.position,
     }))
 
-    const memberMap = new Map<string, Member>()
-    const labelMap = new Map<string, Label>()
     const nextTasks: Task[] = []
-
-    const palette = ['bg-indigo-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'bg-sky-500']
-
     res.board.columns.forEach((col) => {
       col.tasks.forEach((t) => {
-        ;(t.assignees ?? []).forEach((u) => {
-          const id = String(u.id)
-          if (!memberMap.has(id)) {
-            memberMap.set(id, {
-              id,
-              name: u.name,
-              email: u.email,
-              initials: getInitials(u.name),
-              role: u.id === 1 ? 'owner' : 'member',
-              color: palette[u.id % palette.length],
-              title: 'Team Member',
-            })
-          }
-        })
-
-        ;(t.labels ?? []).forEach((l) => {
-          const id = String(l.id)
-          if (!labelMap.has(id)) {
-            labelMap.set(id, { id, name: l.name, color: l.color })
-          }
-        })
-
         nextTasks.push({
           id: String(t.id),
           taskKey: `${projectKey}-${t.task_number}`,
@@ -211,7 +284,7 @@ export default function App() {
             id: String(c.id),
             authorId: String(c.user_id),
             body: c.body,
-            createdAt: formatDate(c.created_at),
+            createdAt: formatRelative(c.created_at),
           })),
           startDate: t.start_date ? t.start_date.slice(0, 10) : '2026-12-27',
           dueDate: t.due_date ? t.due_date.slice(0, 10) : '2027-01-03',
@@ -222,8 +295,6 @@ export default function App() {
 
     setColumns(nextColumns)
     setTasks(nextTasks)
-    if (memberMap.size > 0) setMembers(Array.from(memberMap.values()))
-    if (labelMap.size > 0) setLabels(Array.from(labelMap.values()))
   }, [])
 
   const bootstrapApiSession = useCallback(async () => {
@@ -242,6 +313,8 @@ export default function App() {
     const firstWs = mappedWs[0]
     setActiveWorkspaceId(firstWs.id)
 
+    await loadWorkspaceMetaFromApi(firstWs.id)
+
     const projRes = await apiRequest<{ data: ApiProject[] }>(`/workspaces/${firstWs.id}/projects`)
     const mappedProj: Project[] = projRes.data.map((p) => ({
       id: String(p.id),
@@ -253,12 +326,14 @@ export default function App() {
       color: p.color,
     }))
 
+    setProjects(mappedProj)
     if (mappedProj.length > 0) {
-      setProjects(mappedProj)
       setActiveProjectId(mappedProj[0].id)
       await loadBoardFromApi(mappedProj[0].id, mappedProj[0].key)
+    } else {
+      setTasks([])
     }
-  }, [loadBoardFromApi])
+  }, [loadBoardFromApi, loadWorkspaceMetaFromApi])
 
   useEffect(() => {
     const token = getStoredToken()
@@ -290,13 +365,31 @@ export default function App() {
   const activeProject =
     workspaceProjects.find((p) => p.id === activeProjectId) ??
     workspaceProjects[0] ??
-    projects[0]
+    null
+
+  useEffect(() => {
+    if (authMode !== 'api' || !activeProject) return
+    const echo = getEcho()
+    if (!echo) return
+
+    const channelName = `project.${activeProject.id}`
+    const channel = echo.channel(channelName)
+    channel.listen('.board.updated', () => {
+      loadBoardFromApi(activeProject.id, activeProject.key).catch(() => {})
+      loadWorkspaceMetaFromApi(activeWorkspaceId).catch(() => {})
+    })
+
+    return () => {
+      echo.leave(channelName)
+    }
+  }, [authMode, activeProject, activeWorkspaceId, loadBoardFromApi, loadWorkspaceMetaFromApi])
 
   const currentUserId = authMode === 'api' && authUser ? String(authUser.id) : CURRENT_USER_ID
   const currentUserName = authMode === 'api' && authUser ? authUser.name : 'Raka Pratama'
   const currentUserInitials = getInitials(currentUserName)
 
   const projectTasks = useMemo(() => {
+    if (!activeProject) return []
     const q = searchQuery.trim().toLowerCase()
     return tasks.filter((t) => {
       if (t.projectId !== activeProject.id) return false
@@ -307,29 +400,32 @@ export default function App() {
         t.taskKey.toLowerCase().includes(q)
       )
     })
-  }, [tasks, activeProject.id, searchQuery, priorityFilter])
+  }, [tasks, activeProject, searchQuery, priorityFilter])
 
   const selectedTask = selectedTaskId
     ? tasks.find((t) => t.id === selectedTaskId) ?? null
     : null
 
   const unreadCount = notifications.filter((n) => !n.read).length
-  const totalInProject = tasks.filter((t) => t.projectId === activeProject.id).length
+  const totalInProject = activeProject
+    ? tasks.filter((t) => t.projectId === activeProject.id).length
+    : 0
   const doneColumnId = columns.find((c) => c.name.toLowerCase() === 'done')?.id ?? 'col-done'
   const progressColumnId =
     columns.find((c) => c.name.toLowerCase() === 'in progress')?.id ?? 'col-progress'
-  const doneInProject = tasks.filter(
-    (t) => t.projectId === activeProject.id && t.columnId === doneColumnId,
-  ).length
-  const inProgressInProject = tasks.filter(
-    (t) => t.projectId === activeProject.id && t.columnId === progressColumnId,
-  ).length
+  const doneInProject = activeProject
+    ? tasks.filter((t) => t.projectId === activeProject.id && t.columnId === doneColumnId).length
+    : 0
+  const inProgressInProject = activeProject
+    ? tasks.filter((t) => t.projectId === activeProject.id && t.columnId === progressColumnId).length
+    : 0
   const completionPct =
     totalInProject > 0 ? Math.round((doneInProject / totalInProject) * 100) : 0
 
   const handleWorkspaceChange = async (workspaceId: string) => {
     setActiveWorkspaceId(workspaceId)
     if (authMode === 'api') {
+      await loadWorkspaceMetaFromApi(workspaceId)
       const projRes = await apiRequest<{ data: ApiProject[] }>(`/workspaces/${workspaceId}/projects`)
       const mapped: Project[] = projRes.data.map((p) => ({
         id: String(p.id),
@@ -344,11 +440,87 @@ export default function App() {
       if (mapped[0]) {
         setActiveProjectId(mapped[0].id)
         await loadBoardFromApi(mapped[0].id, mapped[0].key)
+      } else {
+        setActiveProjectId('')
+        setTasks([])
       }
       return
     }
     const firstProj = projects.find((p) => p.workspaceId === workspaceId)
     if (firstProj) setActiveProjectId(firstProj.id)
+  }
+
+  const handleCreateWorkspace = async (payload: { name: string; description: string }) => {
+    if (authMode === 'api') {
+      const res = await apiRequest<{ data: ApiWorkspace }>('/workspaces', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      const created: Workspace = {
+        id: String(res.data.id),
+        name: res.data.name,
+        slug: res.data.slug,
+        plan: 'Live API',
+        memberCount: res.data.members_count ?? 1,
+      }
+      setWorkspaces((prev) => [...prev, created])
+      await handleWorkspaceChange(created.id)
+      return
+    }
+
+    const created: Workspace = {
+      id: `ws-${Date.now()}`,
+      name: payload.name,
+      slug: payload.name.toLowerCase().replace(/\s+/g, '-'),
+      plan: 'Demo',
+      memberCount: 1,
+    }
+    setWorkspaces((prev) => [...prev, created])
+    setActiveWorkspaceId(created.id)
+  }
+
+  const handleCreateProject = async (payload: {
+    name: string
+    key: string
+    description: string
+    color: string
+  }) => {
+    if (authMode === 'api') {
+      const res = await apiRequest<{ data: ApiProject }>(
+        `/workspaces/${activeWorkspaceId}/projects`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      )
+      const created: Project = {
+        id: String(res.data.id),
+        workspaceId: String(res.data.workspace_id),
+        name: res.data.name,
+        key: res.data.key,
+        description: res.data.description ?? '',
+        status: res.data.status,
+        color: res.data.color,
+      }
+      setProjects((prev) => [created, ...prev])
+      setActiveProjectId(created.id)
+      setActiveNav('board')
+      await loadBoardFromApi(created.id, created.key)
+      return
+    }
+
+    const created: Project = {
+      id: `p-${Date.now()}`,
+      workspaceId: activeWorkspaceId,
+      name: payload.name,
+      key: payload.key,
+      description: payload.description,
+      status: 'active',
+      color: payload.color,
+    }
+    setProjects((prev) => [created, ...prev])
+    setActiveProjectId(created.id)
+    setActiveNav('board')
   }
 
   const pushActivity = (action: string, taskKey?: string) => {
@@ -383,13 +555,12 @@ export default function App() {
       apiRequest(`/tasks/${taskId}/move`, {
         method: 'PATCH',
         body: JSON.stringify({ column_id: Number(targetColumnId), position: 0 }),
-      }).catch(() => {
-        // Biarkan optimistic state jika offline sementara
-      })
+      }).catch(() => {})
     }
   }
 
   const handleQuickAddTask = async (columnId: string, title: string) => {
+    if (!activeProject) return
     if (authMode === 'api') {
       try {
         await apiRequest(`/projects/${activeProject.id}/tasks`, {
@@ -415,7 +586,7 @@ export default function App() {
       description: '',
       priority: 'medium',
       assigneeIds: [currentUserId],
-      labelIds: ['lbl-fe'],
+      labelIds: labels[0] ? [labels[0].id] : [],
       subtasks: [],
       comments: [],
       startDate: '2026-12-27',
@@ -436,8 +607,82 @@ export default function App() {
           description: updated.description,
           priority: updated.priority,
           due_date: updated.dueDate,
+          assignee_ids: updated.assigneeIds.map(Number).filter(Number.isFinite),
+          label_ids: updated.labelIds.map(Number).filter(Number.isFinite),
         }),
       }).catch(() => {})
+    }
+  }
+
+  const handleAddSubtask = async (taskId: string, title: string) => {
+    if (authMode === 'api') {
+      try {
+        const res = await apiRequest<{ data: { id: number; title: string; is_completed: boolean } }>(
+          `/tasks/${taskId}/subtasks`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ title }),
+          },
+        )
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === taskId
+              ? {
+                  ...t,
+                  subtasks: [
+                    ...t.subtasks,
+                    { id: String(res.data.id), title: res.data.title, isCompleted: res.data.is_completed },
+                  ],
+                }
+              : t,
+          ),
+        )
+      } catch {
+        // abaikan jika error
+      }
+      return
+    }
+
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: [...t.subtasks, { id: `s-${Date.now()}`, title, isCompleted: false }],
+            }
+          : t,
+      ),
+    )
+  }
+
+  const handleToggleSubtask = (taskId: string, subtaskId: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: t.subtasks.map((s) =>
+                s.id === subtaskId ? { ...s, isCompleted: !s.isCompleted } : s,
+              ),
+            }
+          : t,
+      ),
+    )
+    if (authMode === 'api') {
+      apiRequest(`/subtasks/${subtaskId}/toggle`, { method: 'PATCH' }).catch(() => {})
+    }
+  }
+
+  const handleDeleteSubtask = (taskId: string, subtaskId: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId) }
+          : t,
+      ),
+    )
+    if (authMode === 'api') {
+      apiRequest(`/subtasks/${subtaskId}`, { method: 'DELETE' }).catch(() => {})
     }
   }
 
@@ -497,6 +742,9 @@ export default function App() {
 
   const markAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+    if (authMode === 'api') {
+      apiRequest('/notifications/read-all', { method: 'POST' }).catch(() => {})
+    }
   }
 
   const myTasks = useMemo(
@@ -571,9 +819,19 @@ export default function App() {
         </div>
 
         <div className="p-3">
-          <label className="mb-1 block px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Workspace
-          </label>
+          <div className="mb-1 flex items-center justify-between px-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              Workspace
+            </span>
+            <button
+              type="button"
+              onClick={() => setCreateModalType('workspace')}
+              title="Buat Workspace Baru"
+              className="rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-indigo-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
           <div className="relative">
             <select
               value={activeWorkspace.id}
@@ -625,12 +883,22 @@ export default function App() {
           })}
 
           <div className="pt-5">
-            <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Projects
-            </p>
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Projects
+              </span>
+              <button
+                type="button"
+                onClick={() => setCreateModalType('project')}
+                title="Buat Project Baru"
+                className="rounded p-0.5 text-slate-400 transition hover:bg-slate-800 hover:text-indigo-300"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
             <div className="space-y-1">
               {workspaceProjects.map((project) => {
-                const isActive = project.id === activeProject.id
+                const isActive = activeProject?.id === project.id
                 return (
                   <button
                     key={project.id}
@@ -657,6 +925,15 @@ export default function App() {
                   </button>
                 )
               })}
+              {workspaceProjects.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCreateModalType('project')}
+                  className="w-full rounded-xl border border-dashed border-slate-800 px-3 py-2 text-left text-xs text-slate-500 hover:border-indigo-500/40 hover:text-indigo-300"
+                >
+                  + Buat project pertama
+                </button>
+              )}
             </div>
           </div>
         </nav>
@@ -700,10 +977,11 @@ export default function App() {
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-base font-semibold text-white">
-                {activeProject.name}
+                {activeProject ? activeProject.name : activeWorkspace.name}
               </h1>
               <p className="truncate text-xs text-slate-400">
-                {activeWorkspace.name} • {activeProject.key}
+                {activeWorkspace.name}
+                {activeProject ? ` • ${activeProject.key}` : ' • Belum ada project'}
               </p>
             </div>
           </div>
@@ -719,26 +997,48 @@ export default function App() {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveNav('board')
-                const todoCol =
-                  columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
-                if (todoCol) {
-                  handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Task Baru</span>
-            </button>
+            {activeProject && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav('board')
+                  const todoCol =
+                    columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
+                  if (todoCol) {
+                    handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Task Baru</span>
+              </button>
+            )}
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
-          {activeNav === 'board' && (
+          {activeNav === 'board' && !activeProject && (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 px-6 py-20 text-center">
+              <FolderKanban className="mb-3 h-10 w-10 text-slate-600" />
+              <h2 className="text-base font-semibold text-white">
+                Workspace ini belum memiliki project
+              </h2>
+              <p className="mt-1 max-w-sm text-xs text-slate-400">
+                Buat project pertama untuk otomatis mendapatkan Default Board dengan 5 kolom Kanban.
+              </p>
+              <button
+                type="button"
+                onClick={() => setCreateModalType('project')}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              >
+                <Plus className="h-4 w-4" />
+                Buat Project Baru
+              </button>
+            </div>
+          )}
+
+          {activeNav === 'board' && activeProject && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 overflow-x-auto">
@@ -787,7 +1087,7 @@ export default function App() {
                   {
                     label: 'Total Task Project',
                     value: String(totalInProject),
-                    hint: activeProject.key,
+                    hint: activeProject?.key ?? '-',
                     icon: FolderKanban,
                     color: 'text-indigo-400',
                   },
@@ -839,10 +1139,12 @@ export default function App() {
                   </h2>
                   <div className="mt-4 space-y-3">
                     {columns.map((col) => {
-                      const count = tasks.filter(
-                        (t) =>
-                          t.projectId === activeProject.id && t.columnId === col.id,
-                      ).length
+                      const count = activeProject
+                        ? tasks.filter(
+                            (t) =>
+                              t.projectId === activeProject.id && t.columnId === col.id,
+                          ).length
+                        : 0
                       const pct =
                         totalInProject > 0
                           ? Math.round((count / totalInProject) * 100)
@@ -954,7 +1256,7 @@ export default function App() {
           {activeNav === 'timeline' && (
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-white">
-                Timeline &amp; Jadwal Task ({activeProject.name})
+                Timeline &amp; Jadwal Task ({activeProject?.name ?? activeWorkspace.name})
               </h2>
               <div className="space-y-2.5 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4">
                 {projectTasks.map((t) => {
@@ -1068,6 +1370,9 @@ export default function App() {
                     <p className="mt-1 text-xs text-slate-400">{n.body}</p>
                   </div>
                 ))}
+                {notifications.length === 0 && (
+                  <p className="text-xs text-slate-500">Belum ada notifikasi.</p>
+                )}
               </div>
             </div>
           )}
@@ -1082,8 +1387,19 @@ export default function App() {
         currentUserId={currentUserId}
         onClose={() => setSelectedTaskId(null)}
         onUpdate={handleUpdateTask}
+        onMove={handleMoveTask}
         onDelete={handleDeleteTask}
+        onAddSubtask={handleAddSubtask}
+        onToggleSubtask={handleToggleSubtask}
+        onDeleteSubtask={handleDeleteSubtask}
         onAddComment={handleAddComment}
+      />
+
+      <CreateModal
+        type={createModalType}
+        onClose={() => setCreateModalType(null)}
+        onCreateWorkspace={handleCreateWorkspace}
+        onCreateProject={handleCreateProject}
       />
     </div>
   )

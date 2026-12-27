@@ -18,7 +18,11 @@ interface TaskDrawerProps {
   currentUserId: string
   onClose: () => void
   onUpdate: (updated: Task) => void
+  onMove: (taskId: string, targetColumnId: string) => void
   onDelete: (taskId: string) => void
+  onAddSubtask: (taskId: string, title: string) => void
+  onToggleSubtask: (taskId: string, subtaskId: string) => void
+  onDeleteSubtask: (taskId: string, subtaskId: string) => void
   onAddComment: (taskId: string, body: string) => void
 }
 
@@ -32,7 +36,11 @@ export function TaskDrawer({
   currentUserId,
   onClose,
   onUpdate,
+  onMove,
   onDelete,
+  onAddSubtask,
+  onToggleSubtask,
+  onDeleteSubtask,
   onAddComment,
 }: TaskDrawerProps) {
   const [newSubtask, setNewSubtask] = useState('')
@@ -59,30 +67,8 @@ export function TaskDrawer({
   const addSubtask = () => {
     const trimmed = newSubtask.trim()
     if (!trimmed) return
-    onUpdate({
-      ...task,
-      subtasks: [
-        ...task.subtasks,
-        { id: `s-${Date.now()}`, title: trimmed, isCompleted: false },
-      ],
-    })
+    onAddSubtask(task.id, trimmed)
     setNewSubtask('')
-  }
-
-  const toggleSubtask = (subtaskId: string) => {
-    onUpdate({
-      ...task,
-      subtasks: task.subtasks.map((s) =>
-        s.id === subtaskId ? { ...s, isCompleted: !s.isCompleted } : s,
-      ),
-    })
-  }
-
-  const removeSubtask = (subtaskId: string) => {
-    onUpdate({
-      ...task,
-      subtasks: task.subtasks.filter((s) => s.id !== subtaskId),
-    })
   }
 
   const submitComment = () => {
@@ -145,7 +131,7 @@ export function TaskDrawer({
               <span className="text-xs font-medium text-slate-400">Status</span>
               <select
                 value={task.columnId}
-                onChange={(e) => onUpdate({ ...task, columnId: e.target.value })}
+                onChange={(e) => onMove(task.id, e.target.value)}
                 className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500/60 focus:outline-none"
               >
                 {columns.map((c) => (
@@ -253,7 +239,7 @@ export function TaskDrawer({
                 >
                   <button
                     type="button"
-                    onClick={() => toggleSubtask(sub.id)}
+                    onClick={() => onToggleSubtask(task.id, sub.id)}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm"
                   >
                     {sub.isCompleted ? (
@@ -273,7 +259,7 @@ export function TaskDrawer({
                   </button>
                   <button
                     type="button"
-                    onClick={() => removeSubtask(sub.id)}
+                    onClick={() => onDeleteSubtask(task.id, sub.id)}
                     className="text-slate-500 hover:text-rose-400"
                   >
                     <X className="h-3.5 w-3.5" />
