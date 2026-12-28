@@ -132,7 +132,7 @@ export function ListTableView({
                     <select
                       value={task.columnId}
                       onChange={(e) => onUpdateTask({ ...task, columnId: e.target.value })}
-                      className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2 py-1 text-[11px] text-[#18181B] focus:outline-none"
+                      className="rounded-lg border border-transparent bg-transparent px-2 py-1 text-[11px] font-medium text-[#18181B] transition hover:border-white/15 hover:bg-white/[0.04] focus:border-[#4F6DF5] focus:outline-none"
                     >
                       {columns.map((c) => (
                         <option key={c.id} value={c.id}>{c.name}</option>
@@ -143,7 +143,7 @@ export function ListTableView({
                     <select
                       value={task.priority}
                       onChange={(e) => onUpdateTask({ ...task, priority: e.target.value as TaskPriority })}
-                      className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2 py-1 text-[11px] text-[#18181B] focus:outline-none"
+                      className="rounded-lg border border-transparent bg-transparent px-2 py-1 text-[11px] font-medium text-[#18181B] transition hover:border-white/15 hover:bg-white/[0.04] focus:border-[#4F6DF5] focus:outline-none"
                     >
                       <option value="low">Low</option>
                       <option value="medium">Medium</option>
@@ -155,7 +155,7 @@ export function ListTableView({
                     <select
                       value={task.sprintId ?? ''}
                       onChange={(e) => onUpdateTask({ ...task, sprintId: e.target.value || null })}
-                      className="rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2 py-1 text-[11px] text-[#18181B] focus:outline-none"
+                      className="rounded-lg border border-transparent bg-transparent px-2 py-1 text-[11px] font-medium text-[#18181B] transition hover:border-white/15 hover:bg-white/[0.04] focus:border-[#4F6DF5] focus:outline-none"
                     >
                       <option value="">Backlog</option>
                       {sprints.map((s) => (
@@ -176,7 +176,7 @@ export function ListTableView({
                         })
                       }
                       placeholder="-"
-                      className="w-14 rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] px-2 py-1 text-[11px] text-[#18181B] focus:outline-none"
+                      className="w-14 rounded-lg border border-transparent bg-transparent px-2 py-1 text-[11px] text-[#18181B] transition hover:border-white/15 hover:bg-white/[0.04] focus:border-[#4F6DF5] focus:outline-none"
                     />
                   </td>
                   <td className="px-3 py-2.5">

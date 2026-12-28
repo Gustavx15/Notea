@@ -150,8 +150,14 @@ export function ReleasesPanel({
           />
         ))}
         {releases.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-[#D5D8DE] bg-white/60 px-4 py-10 text-center text-xs text-[#8B919C]">
-            Belum ada versi rilis.
+          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#D5D8DE] bg-white/60 px-6 py-12 text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#4F6DF5]/15 text-[#7A94FF]">
+              <Rocket className="h-5 w-5" />
+            </span>
+            <p className="text-sm font-semibold text-[#18181B]">Belum ada versi rilis</p>
+            <p className="max-w-sm text-xs text-[#8B919C]">
+              Catat target rilis pertama project ini di atas, misalnya <span className="font-mono text-[#6B7280]">v1.0.0 — MVP Launch</span>.
+            </p>
           </div>
         )}
       </div>

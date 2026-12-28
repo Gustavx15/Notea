@@ -109,27 +109,29 @@ const AVATAR_PALETTE = [
   'bg-sky-500',
 ]
 
-const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'board', label: 'Kanban Board', icon: FolderKanban },
-  { id: 'table', label: 'Table / List', icon: Table },
-  { id: 'backlog', label: 'Backlog & Sprint', icon: Layers },
-  { id: 'my_tasks', label: 'My Tasks', icon: ListTodo },
-  { id: 'timeline', label: 'Timeline / Gantt', icon: CalendarRange },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'docs', label: 'Docs & Wiki', icon: FileText },
-  { id: 'files', label: 'File Hub', icon: Paperclip },
-  { id: 'workload', label: 'Workload & Burndown', icon: BarChart3 },
-  { id: 'releases', label: 'Releases', icon: Rocket },
-  { id: 'archive', label: 'Archive / Trash', icon: Archive },
-  { id: 'automations', label: 'Automations', icon: Zap },
-  { id: 'webhooks', label: 'Webhooks & Intake', icon: Webhook },
-  { id: 'enterprise', label: 'Enterprise Suite', icon: Sparkles },
-  { id: 'team', label: 'Team & Roles', icon: Users },
-  { id: 'admin', label: 'Audit Logs', icon: Shield },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'settings', label: 'Settings', icon: Settings },
+const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard; group: 'Utama' | 'Planning' | 'Dokumen' | 'Sistem' }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'Utama' },
+  { id: 'board', label: 'Kanban Board', icon: FolderKanban, group: 'Utama' },
+  { id: 'table', label: 'Table / List', icon: Table, group: 'Utama' },
+  { id: 'my_tasks', label: 'My Tasks', icon: ListTodo, group: 'Utama' },
+  { id: 'backlog', label: 'Backlog & Sprint', icon: Layers, group: 'Planning' },
+  { id: 'timeline', label: 'Timeline / Gantt', icon: CalendarRange, group: 'Planning' },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays, group: 'Planning' },
+  { id: 'workload', label: 'Workload & Burndown', icon: BarChart3, group: 'Planning' },
+  { id: 'releases', label: 'Releases', icon: Rocket, group: 'Planning' },
+  { id: 'docs', label: 'Docs & Wiki', icon: FileText, group: 'Dokumen' },
+  { id: 'files', label: 'File Hub', icon: Paperclip, group: 'Dokumen' },
+  { id: 'archive', label: 'Archive / Trash', icon: Archive, group: 'Dokumen' },
+  { id: 'team', label: 'Team & Roles', icon: Users, group: 'Sistem' },
+  { id: 'notifications', label: 'Notifications', icon: Bell, group: 'Sistem' },
+  { id: 'automations', label: 'Automations', icon: Zap, group: 'Sistem' },
+  { id: 'webhooks', label: 'Webhooks & Intake', icon: Webhook, group: 'Sistem' },
+  { id: 'enterprise', label: 'Enterprise Suite', icon: Sparkles, group: 'Sistem' },
+  { id: 'admin', label: 'Audit Logs', icon: Shield, group: 'Sistem' },
+  { id: 'settings', label: 'Settings', icon: Settings, group: 'Sistem' },
 ]
+
+const NAV_GROUPS: ('Utama' | 'Planning' | 'Dokumen' | 'Sistem')[] = ['Utama', 'Planning', 'Dokumen', 'Sistem']
 
 function formatDate(iso: string) {
   const d = new Date(iso)
@@ -1157,32 +1159,47 @@ export default function App() {
           </div>
         )}
 
-        <nav className={`flex-1 space-y-0.5 overflow-y-auto py-1 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon
-            const isActive = activeNav === item.id
+        <nav className={`flex-1 space-y-3 overflow-y-auto py-1 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
+          {NAV_GROUPS.map((group) => {
+            const items = NAV_ITEMS.filter((i) => i.group === group)
             return (
-              <button
-                key={item.id}
-                type="button"
-                title={item.label}
-                aria-label={item.label}
-                onClick={() => { setActiveNav(item.id); setMobileMenuOpen(false) }}
-                className={`relative flex w-full items-center rounded-xl py-2 text-xs transition-all duration-200 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'} ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
-              >
-                {isActive && (
-                  <span className="notea-nav-pill absolute -right-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-l-full" />
+              <div key={group} className="space-y-0.5">
+                {!sidebarCollapsed && (
+                  <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                    {group}
+                  </p>
                 )}
-                <span className="flex items-center gap-2.5">
-                  <Icon className={`h-4 w-4 shrink-0 transition-colors ${isActive ? 'text-[#4F6DF5]' : 'text-[#9CA3AF]'}`} />
-                  {!sidebarCollapsed && <span>{item.label}</span>}
-                </span>
-                {item.id === 'notifications' && unreadCount > 0 && (
-                  sidebarCollapsed
-                    ? <span className="notea-badge-coral absolute right-1.5 top-1.5 h-2 w-2 rounded-full" />
-                    : <span className="notea-badge-coral rounded-md px-1.5 py-0.5 text-[10px] font-bold leading-none">{unreadCount}</span>
+                {sidebarCollapsed && group !== 'Utama' && (
+                  <div className="mx-2 my-1.5 h-px bg-white/[0.06]" />
                 )}
-              </button>
+                {items.map((item) => {
+                  const Icon = item.icon
+                  const isActive = activeNav === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      title={item.label}
+                      aria-label={item.label}
+                      onClick={() => { setActiveNav(item.id); setMobileMenuOpen(false) }}
+                      className={`relative flex w-full items-center rounded-xl py-2 text-xs transition-all duration-200 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'} ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
+                    >
+                      {isActive && (
+                        <span className="notea-nav-pill absolute -right-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-l-full" />
+                      )}
+                      <span className="flex items-center gap-2.5">
+                        <Icon className={`h-4 w-4 shrink-0 transition-colors ${isActive ? 'text-[#4F6DF5]' : 'text-[#9CA3AF]'}`} />
+                        {!sidebarCollapsed && <span>{item.label}</span>}
+                      </span>
+                      {item.id === 'notifications' && unreadCount > 0 && (
+                        sidebarCollapsed
+                          ? <span className="notea-badge-coral absolute right-1.5 top-1.5 h-2 w-2 rounded-full" />
+                          : <span className="notea-badge-coral rounded-md px-1.5 py-0.5 text-[10px] font-bold leading-none">{unreadCount}</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
             )
           })}
 
@@ -1243,13 +1260,13 @@ export default function App() {
             </div>
 
             {activeProject && (
-              <div className="hidden items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 xl:flex">
+              <div className="hidden items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 2xl:flex">
                 {projectTabs.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveNav(tab.id)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap transition ${
                       activeNav === tab.id
                         ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                         : 'text-[#6B7280] hover:text-[#18181B]'
@@ -1261,31 +1278,31 @@ export default function App() {
               </div>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <div className="relative hidden sm:block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
-                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-36 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] py-1.5 pl-8 pr-3 text-xs text-[#18181B] placeholder:text-[#9CA3AF] focus:border-[#18181B] focus:bg-white focus:outline-none md:w-44" />
+                <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari task atau kode..." className="w-36 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] py-1.5 pl-8 pr-3 text-xs text-[#18181B] placeholder:text-[#9CA3AF] focus:border-[#18181B] focus:bg-white focus:outline-none md:w-48" />
               </div>
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
                 title="Command Palette (Ctrl+K)"
-                className="hidden items-center gap-1 rounded-xl border border-[#E6E8EC] bg-white px-2 py-1.5 text-[11px] font-medium text-[#52525B] hover:bg-[#F4F5F7] md:inline-flex"
+                className="hidden shrink-0 items-center gap-1 rounded-xl border border-[#E6E8EC] bg-white px-2 py-1.5 text-[11px] font-medium text-[#52525B] hover:bg-[#F4F5F7] md:inline-flex"
               >
                 <kbd className="font-mono text-[10px]">⌘K</kbd>
               </button>
               <button
                 type="button"
                 onClick={() => setDarkTheme((prev) => !prev)}
-                title={darkTheme ? 'Bento Light' : 'Ultra-Crisp Graphite'}
-                className="inline-flex rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7]"
+                title={darkTheme ? 'Bento Light' : 'Obsidian Dark'}
+                className="inline-flex shrink-0 rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7]"
               >
                 {darkTheme ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
               {activeProject && (
                 <>
-                  <button type="button" onClick={handleExportCsv} title="Export CSV" className="hidden rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7] sm:inline-flex"><Download className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => setBoardSettingsOpen(true)} title="Pengaturan Board, Kolom & Label" className="inline-flex rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7]"><SlidersHorizontal className="h-4 w-4" /></button>
+                  <button type="button" onClick={handleExportCsv} title="Export CSV" className="hidden shrink-0 rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7] sm:inline-flex"><Download className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setBoardSettingsOpen(true)} title="Pengaturan Board, Kolom & Label" className="inline-flex shrink-0 rounded-xl border border-[#E6E8EC] bg-white p-1.5 text-[#52525B] hover:bg-[#F4F5F7]"><SlidersHorizontal className="h-4 w-4" /></button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1293,7 +1310,7 @@ export default function App() {
                       const todoCol = columns.find((c) => c.name.toLowerCase() === 'to do') ?? columns[0]
                       if (todoCol) handleQuickAddTask(todoCol.id, 'Task baru di ' + activeProject.key)
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#18181B] px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#27272A]"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#18181B] px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-[#27272A]"
                   >
                     <Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Task Baru</span>
                   </button>

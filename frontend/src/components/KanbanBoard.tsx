@@ -42,22 +42,22 @@ const PRIORITY_STYLES: Record<TaskPriority, { label: string; dot: string; badge:
   low: {
     label: 'Low',
     dot: 'bg-[#94A3B8]',
-    badge: 'bg-[#F3F4F6] text-[#4B5563]',
+    badge: 'bg-slate-500/10 text-slate-400',
   },
   medium: {
     label: 'Medium',
-    dot: 'bg-[#3B82F6]',
-    badge: 'bg-[#EFF6FF] text-[#1D4ED8]',
+    dot: 'bg-[#60A5FA]',
+    badge: 'bg-blue-500/10 text-blue-400',
   },
   high: {
     label: 'High',
     dot: 'bg-[#F59E0B]',
-    badge: 'bg-[#FFFBEB] text-[#B45309]',
+    badge: 'bg-amber-500/10 text-amber-400',
   },
   urgent: {
     label: 'Urgent',
-    dot: 'bg-[#E11D48]',
-    badge: 'bg-[#FFF1F2] text-[#BE123C]',
+    dot: 'bg-[#F43F5E]',
+    badge: 'bg-rose-500/12 text-rose-400',
   },
 }
 
@@ -203,8 +203,8 @@ function SortableTaskCard({
       {...attributes}
       {...listeners}
       onClick={() => onSelect(task)}
-      className={`cursor-grab rounded-xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-black/[0.14] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)] active:cursor-grabbing ${
-        isDragging ? 'opacity-40' : 'opacity-100'
+      className={`cursor-grab rounded-xl border border-black/[0.06] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-[#4F6DF5]/50 hover:shadow-[0_6px_18px_rgba(79,109,245,0.12)] active:cursor-grabbing ${
+        isDragging ? 'opacity-40 ring-2 ring-[#4F6DF5]/50' : 'opacity-100'
       }`}
     >
       <TaskCardContent task={task} members={members} labels={labels} />

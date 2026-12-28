@@ -227,60 +227,64 @@ export function TaskDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]">
       <div className="flex h-full w-full max-w-xl flex-col border-l border-slate-800 bg-slate-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-300">
-              {task.taskKey}
-            </span>
-            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-300">
-              {task.issueType ?? 'task'}
-            </span>
-            <span className="text-xs text-slate-400">Detail Task</span>
+        <div className="space-y-2.5 border-b border-slate-800 px-5 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="rounded-md bg-[#4F6DF5]/15 px-2 py-0.5 font-mono text-xs font-semibold text-[#8EA4FF]">
+                {task.taskKey}
+              </span>
+              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-300">
+                {task.issueType ?? 'task'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleTogglePin}
+                className={`rounded-lg p-1.5 transition ${pinned ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
+                title="Pin / Unpin task"
+              >
+                <Pin className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleWatch}
+                className={`rounded-lg p-1.5 transition ${watching ? 'bg-[#4F6DF5]/20 text-[#8EA4FF]' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
+                title="Watch / Unwatch task"
+              >
+                <Eye className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(task.id)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400"
+                title="Arsipkan task"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+                title="Tutup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleTogglePin}
-              className={`rounded-lg p-1.5 transition ${pinned ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
-              title="Pin / Unpin task"
-            >
-              <Pin className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleWatch}
-              className={`rounded-lg p-1.5 transition ${watching ? 'bg-indigo-500/20 text-indigo-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
-              title="Watch / Unwatch task"
-            >
-              <Eye className="h-4 w-4" />
-            </button>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] font-medium text-slate-400">Status Approval</span>
             <select
               value={approval}
               onChange={(e) => handleApprovalChange(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200 focus:outline-none"
+              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 focus:border-[#4F6DF5] focus:outline-none"
               title="Status Approval"
             >
-              <option value="">Approval...</option>
-              <option value="pending">Pending</option>
+              <option value="">Belum ditentukan</option>
+              <option value="pending">Pending Review</option>
               <option value="approved">Approved</option>
-              <option value="changes_requested">Changes Req.</option>
+              <option value="changes_requested">Changes Requested</option>
             </select>
-            <button
-              type="button"
-              onClick={() => onDelete(task.id)}
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400"
-              title="Arsipkan task"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
-              title="Tutup"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </div>
 

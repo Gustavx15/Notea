@@ -192,10 +192,58 @@
 
 .theme-graphite header,
 .theme-graphite .bg-white,
+.theme-graphite .bg-white\/40,
+.theme-graphite .bg-white\/50,
+.theme-graphite .bg-white\/60,
+.theme-graphite .bg-white\/70,
+.theme-graphite .bg-white\/80,
+.theme-graphite .bg-white\/90,
 .theme-graphite .bg-white\/95 {
   background-color: #141418 !important;
   border-color: rgba(255, 255, 255, 0.07) !important;
   color: #F4F4F6 !important;
+}
+
+/* Harmonize secondary Tailwind navy-slate surfaces into pure Obsidian charcoal */
+.theme-graphite .bg-slate-950,
+.theme-graphite .bg-slate-950\/60,
+.theme-graphite .bg-slate-950\/80,
+.theme-graphite .bg-slate-950\/90 {
+  background-color: #0D0D11 !important;
+}
+
+.theme-graphite .bg-slate-900,
+.theme-graphite .bg-slate-900\/20,
+.theme-graphite .bg-slate-900\/30,
+.theme-graphite .bg-slate-900\/40,
+.theme-graphite .bg-slate-900\/50,
+.theme-graphite .bg-slate-900\/60,
+.theme-graphite .bg-slate-900\/70,
+.theme-graphite .bg-slate-900\/80,
+.theme-graphite .bg-slate-900\/90,
+.theme-graphite .bg-slate-900\/95 {
+  background-color: #141418 !important;
+}
+
+.theme-graphite .bg-slate-800,
+.theme-graphite .bg-slate-800\/40,
+.theme-graphite .bg-slate-800\/50,
+.theme-graphite .bg-slate-800\/60,
+.theme-graphite .bg-slate-800\/70,
+.theme-graphite .bg-slate-800\/80 {
+  background-color: #1D1D24 !important;
+}
+
+.theme-graphite .border-slate-900,
+.theme-graphite .border-slate-800,
+.theme-graphite .border-slate-800\/60,
+.theme-graphite .border-slate-800\/70,
+.theme-graphite .border-slate-800\/80,
+.theme-graphite .border-slate-800\/90,
+.theme-graphite .border-slate-700,
+.theme-graphite .border-slate-700\/80,
+.theme-graphite .divide-slate-800\/80 > :not(:first-child) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .theme-graphite .bg-\[\#F4F5F7\],
@@ -314,18 +362,30 @@
 }
 
 .notea-fan-back {
+  background-color: rgba(255, 255, 255, 0.92) !important;
   transform: rotate(-16deg) translate(-6px, -6px);
   opacity: 0.32;
 }
 
 .notea-fan-mid {
+  background-color: rgba(255, 255, 255, 0.94) !important;
   transform: rotate(-8deg) translate(-2px, -2px);
   opacity: 0.58;
 }
 
 .notea-fan-front {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  color: #18181B !important;
   transform: rotate(-1.5deg) translate(0, 0);
   opacity: 0.96;
+}
+
+.notea-fan-front .text-\[\#18181B\] {
+  color: #18181B !important;
+}
+
+.notea-fan-front .text-\[\#6B7280\] {
+  color: #6B7280 !important;
 }
 
 .notea-hero-orange:hover .notea-fan-back {

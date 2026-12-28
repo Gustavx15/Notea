@@ -91,7 +91,7 @@ export function CommandPalette({
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose()
             }}
-            placeholder="Ketik perintah, kode task (ZNZ-101), atau nama halaman..."
+            placeholder="Ketik perintah, kode task (NTA-101), atau nama halaman..."
             className="w-full bg-transparent text-sm text-[#18181B] placeholder:text-[#9CA3AF] focus:outline-none"
           />
           <kbd className="rounded-md border border-[#E6E8EC] bg-[#F4F5F7] px-1.5 py-0.5 text-[10px] font-medium text-[#6B7280]">

@@ -121,7 +121,7 @@ export function CreateModal({
                   onChange={(e) =>
                     setProjectKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
                   }
-                  placeholder="Contoh: ZNZ"
+                  placeholder="Contoh: NTA"
                   className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-sm uppercase text-slate-100 placeholder:text-slate-500 focus:border-indigo-500/60 focus:outline-none"
                 />
               </label>

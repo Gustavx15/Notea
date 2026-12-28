@@ -58,7 +58,7 @@ export const PROJECTS: Project[] = [
     id: 'p-1',
     workspaceId: 'ws-1',
     name: 'Notea Platform v1',
-    key: 'ZNZ',
+    key: 'NTA',
     description: 'Platform manajemen proyek multi-workspace dengan Kanban real-time dan kontrol RBAC.',
     status: 'active',
     color: '#6366f1',
@@ -102,7 +102,7 @@ export const LABELS: Label[] = [
 export const INITIAL_TASKS: Task[] = [
   {
     id: 't-1',
-    taskKey: 'ZNZ-101',
+    taskKey: 'NTA-101',
     projectId: 'p-1',
     columnId: 'col-done',
     title: 'Rancang skema 22 tabel relasional & pivot workspace_members',
@@ -128,7 +128,7 @@ export const INITIAL_TASKS: Task[] = [
   },
   {
     id: 't-2',
-    taskKey: 'ZNZ-102',
+    taskKey: 'NTA-102',
     projectId: 'p-1',
     columnId: 'col-progress',
     title: 'Implementasi Kanban drag-and-drop dengan dnd-kit',
@@ -147,7 +147,7 @@ export const INITIAL_TASKS: Task[] = [
   },
   {
     id: 't-3',
-    taskKey: 'ZNZ-103',
+    taskKey: 'NTA-103',
     projectId: 'p-1',
     columnId: 'col-todo',
     title: 'Setup autentikasi API Laravel Sanctum',
@@ -166,7 +166,7 @@ export const INITIAL_TASKS: Task[] = [
   },
   {
     id: 't-4',
-    taskKey: 'ZNZ-104',
+    taskKey: 'NTA-104',
     projectId: 'p-1',
     columnId: 'col-review',
     title: 'Wireframe drawer detail task & tab komentar',
@@ -191,7 +191,7 @@ export const INITIAL_TASKS: Task[] = [
   },
   {
     id: 't-5',
-    taskKey: 'ZNZ-105',
+    taskKey: 'NTA-105',
     projectId: 'p-1',
     columnId: 'col-backlog',
     title: 'Integrasi broadcast real-time Laravel Reverb + Echo',
@@ -207,7 +207,7 @@ export const INITIAL_TASKS: Task[] = [
   },
   {
     id: 't-6',
-    taskKey: 'ZNZ-106',
+    taskKey: 'NTA-106',
     projectId: 'p-1',
     columnId: 'col-todo',
     title: 'Policy RBAC untuk owner, project manager, dan member',
@@ -256,23 +256,23 @@ export const INITIAL_TASKS: Task[] = [
 ]
 
 export const INITIAL_ACTIVITIES: Activity[] = [
-  { id: 'a-1', actorId: 'u-1', action: 'memindahkan ke Review', taskKey: 'ZNZ-104', createdAt: '12 menit lalu' },
-  { id: 'a-2', actorId: 'u-2', action: 'berkomentar pada', taskKey: 'ZNZ-104', createdAt: '45 menit lalu' },
-  { id: 'a-3', actorId: 'u-3', action: 'menyelesaikan', taskKey: 'ZNZ-101', createdAt: '2 jam lalu' },
-  { id: 'a-4', actorId: 'u-4', action: 'memulai pengerjaan', taskKey: 'ZNZ-102', createdAt: '5 jam lalu' },
+  { id: 'a-1', actorId: 'u-1', action: 'memindahkan ke Review', taskKey: 'NTA-104', createdAt: '12 menit lalu' },
+  { id: 'a-2', actorId: 'u-2', action: 'berkomentar pada', taskKey: 'NTA-104', createdAt: '45 menit lalu' },
+  { id: 'a-3', actorId: 'u-3', action: 'menyelesaikan', taskKey: 'NTA-101', createdAt: '2 jam lalu' },
+  { id: 'a-4', actorId: 'u-4', action: 'memulai pengerjaan', taskKey: 'NTA-102', createdAt: '5 jam lalu' },
 ]
 
 export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   {
     id: 'n-1',
     title: 'Task baru ditugaskan',
-    body: 'Dina menugaskan kamu pada ZNZ-102 (Kanban drag-and-drop).',
+    body: 'Dina menugaskan kamu pada NTA-102 (Kanban drag-and-drop).',
     createdAt: '10 menit lalu',
     read: false,
   },
   {
     id: 'n-2',
-    title: 'Komentar baru di ZNZ-104',
+    title: 'Komentar baru di NTA-104',
     body: 'Dina menyebut @Sari terkait tampilan checklist di mobile.',
     createdAt: '45 menit lalu',
     read: false,
@@ -280,7 +280,7 @@ export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   {
     id: 'n-3',
     title: 'Deadline mendekat',
-    body: 'ZNZ-104 jatuh tempo pada 28 Des 2026.',
+    body: 'NTA-104 jatuh tempo pada 28 Des 2026.',
     createdAt: '3 jam lalu',
     read: true,
   },
