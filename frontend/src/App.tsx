@@ -875,7 +875,7 @@ export default function App() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `zanz-${activeProject.key.toLowerCase()}-tasks.csv`
+    link.download = `notea-${activeProject.key.toLowerCase()}-tasks.csv`
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -897,7 +897,7 @@ export default function App() {
   const myTasks = useMemo(() => tasks.filter((t) => t.assigneeIds.includes(currentUserId)), [tasks, currentUserId])
 
   if (authMode === 'checking') {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">Menghubungkan ke Zanz API...</div>
+    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">Menghubungkan ke Notea API...</div>
   }
 
   if (authMode === 'login') {
@@ -962,7 +962,7 @@ export default function App() {
               <span className="rounded-[2px] bg-[#86EFAC]" />
             </div>
             <div>
-              <p className="text-sm font-semibold tracking-tight text-[#18181B]">Zanz</p>
+              <p className="text-sm font-semibold tracking-tight text-[#18181B]">Notea</p>
               <p className="text-[10px] text-[#6B7280]">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
             </div>
           </div>

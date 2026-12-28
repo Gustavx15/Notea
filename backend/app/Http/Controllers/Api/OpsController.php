@@ -179,7 +179,7 @@ class OpsController extends Controller
             ->orderBy('task_number')
             ->get();
 
-        $filename = 'zanz-' . strtolower($project->key) . '-tasks.csv';
+        $filename = 'notea-' . strtolower($project->key) . '-tasks.csv';
 
         return response()->streamDownload(function () use ($tasks, $project) {
             $out = fopen('php://output', 'w');

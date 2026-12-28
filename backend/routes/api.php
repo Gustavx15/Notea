@@ -13,7 +13,7 @@ use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', fn () => response()->json(['status' => 'ok', 'app' => 'Zanz API']));
+Route::get('/health', fn () => response()->json(['status' => 'ok', 'app' => 'Notea API']));
 Route::post('/intake/{token}', [SuiteController::class, 'publicIntakeSubmit']);
 Route::get('/public/boards/{token}', [EnterpriseController::class, 'publicBoardShow']);
 

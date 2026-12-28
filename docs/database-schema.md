@@ -1,4 +1,4 @@
-# Skema Database Relasional Zanz
+# Skema Database Relasional Notea
 
 Rancangan 22 tabel relasional untuk mendukung multi-tenancy, RBAC, Kanban real-time, kolaborasi, timeline, dan audit sistem.
 

@@ -1,4 +1,4 @@
-# Roadmap Pengembangan Zanz
+# Roadmap Pengembangan Notea
 
 Blueprint pengembangan dibagi menjadi 4 fase agar fitur inti cepat jalan, stabil, dan mudah diuji sebelum masuk ke fitur real-time lanjutan.
 

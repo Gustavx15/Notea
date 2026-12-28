@@ -1,4 +1,4 @@
-const TOKEN_KEY = 'zanz_auth_token'
+const TOKEN_KEY = 'notea_auth_token'
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)

@@ -98,7 +98,7 @@ export function TeamPanel({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="email anggota (contoh: budi@zanz.app)"
+                placeholder="email anggota (contoh: budi@notea.app)"
                 className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500/60 focus:outline-none"
               />
             </div>

@@ -637,7 +637,7 @@ export function EnterpriseHubPanel({
                     const url = URL.createObjectURL(blob)
                     const a = document.createElement('a')
                     a.href = url
-                    a.download = `zanz-workspace-${workspaceId}-backup.json`
+                    a.download = `notea-workspace-${workspaceId}-backup.json`
                     a.click()
                     URL.revokeObjectURL(url)
                     flash('Backup JSON berhasil diunduh.')

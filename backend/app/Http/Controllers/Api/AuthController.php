@@ -25,7 +25,7 @@ class AuthController extends Controller
             'password' => Hash::make($data['password']),
         ]);
 
-        $token = $user->createToken('zanz-web')->plainTextToken;
+        $token = $user->createToken('notea-web')->plainTextToken;
 
         return response()->json([
             'user' => $user,
@@ -49,7 +49,7 @@ class AuthController extends Controller
         }
 
         $user->update(['last_seen_at' => now()]);
-        $token = $user->createToken('zanz-web')->plainTextToken;
+        $token = $user->createToken('notea-web')->plainTextToken;
 
         return response()->json([
             'user' => $user,

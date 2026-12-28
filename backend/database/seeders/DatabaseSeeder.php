@@ -23,19 +23,19 @@ class DatabaseSeeder extends Seeder
         $password = Hash::make('password');
 
         $raka = User::updateOrCreate(
-            ['email' => 'raka@zanz.app'],
+            ['email' => 'raka@notea.app'],
             ['name' => 'Raka Pratama', 'password' => $password, 'is_super_admin' => true]
         );
         $dina = User::updateOrCreate(
-            ['email' => 'dina@zanz.app'],
+            ['email' => 'dina@notea.app'],
             ['name' => 'Dina Larasati', 'password' => $password]
         );
         $budi = User::updateOrCreate(
-            ['email' => 'budi@zanz.app'],
+            ['email' => 'budi@notea.app'],
             ['name' => 'Budi Santoso', 'password' => $password]
         );
         $sari = User::updateOrCreate(
-            ['email' => 'sari@zanz.app'],
+            ['email' => 'sari@notea.app'],
             ['name' => 'Sari Wulandari', 'password' => $password]
         );
 
@@ -43,7 +43,7 @@ class DatabaseSeeder extends Seeder
             ['slug' => 'studio-karya'],
             [
                 'name' => 'Studio Karya',
-                'description' => 'Workspace utama tim produk & engineering Zanz.',
+                'description' => 'Workspace utama tim produk & engineering Notea.',
                 'owner_id' => $raka->id,
             ]
         );
@@ -73,7 +73,7 @@ class DatabaseSeeder extends Seeder
         $proj1 = Project::updateOrCreate(
             ['workspace_id' => $ws1->id, 'key' => 'ZNZ'],
             [
-                'name' => 'Zanz Platform v1',
+                'name' => 'Notea Platform v1',
                 'description' => 'Platform manajemen proyek multi-workspace dengan Kanban real-time dan kontrol RBAC.',
                 'color' => '#6366f1',
                 'status' => 'active',

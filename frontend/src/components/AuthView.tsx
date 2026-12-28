@@ -23,7 +23,7 @@ interface AuthViewProps {
 export function AuthView({ onSuccess, onUseDemo }: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('raka@zanz.app')
+  const [email, setEmail] = useState('raka@notea.app')
   const [password, setPassword] = useState('password')
   const [passwordConfirm, setPasswordConfirm] = useState('')
   const [loading, setLoading] = useState(false)
@@ -67,7 +67,7 @@ export function AuthView({ onSuccess, onUseDemo }: AuthViewProps) {
               <span className="rounded-[3px] bg-[#86EFAC]" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight text-[#18181B]">Zanz</h1>
+              <h1 className="text-lg font-semibold tracking-tight text-[#18181B]">Notea</h1>
               <p className="text-xs text-[#6B7280]">
                 Workspace &amp; Kanban kolaboratif
               </p>
@@ -196,7 +196,7 @@ export function AuthView({ onSuccess, onUseDemo }: AuthViewProps) {
 
         <div className="flex flex-col items-center justify-between gap-2 rounded-2xl border border-[#E6E8EC] bg-white px-5 py-3.5 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:text-left">
           <p className="text-[11px] text-[#6B7280]">
-            Demo: <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[#18181B]">raka@zanz.app</code> /{' '}
+            Demo: <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[#18181B]">raka@notea.app</code> /{' '}
             <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[#18181B]">password</code>
           </p>
           <button

@@ -14,7 +14,7 @@ Multi-tenant project management and real-time Kanban SaaS built with React, Tail
 
 ## Struktur Monorepo
 ```text
-Zanz/
+Notea/
 ├── frontend/   # React + Vite + Tailwind CSS
 ├── backend/    # Laravel API & WebSocket (Reverb)
 └── docs/       # Skema database, ERD, arsitektur API, dan roadmap MVP

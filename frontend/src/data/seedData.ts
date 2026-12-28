@@ -18,7 +18,7 @@ export const MEMBERS: Member[] = [
   {
     id: 'u-1',
     name: 'Raka Pratama',
-    email: 'raka@zanz.app',
+    email: 'raka@notea.app',
     initials: 'RP',
     role: 'owner',
     color: 'bg-indigo-500',
@@ -27,7 +27,7 @@ export const MEMBERS: Member[] = [
   {
     id: 'u-2',
     name: 'Dina Larasati',
-    email: 'dina@zanz.app',
+    email: 'dina@notea.app',
     initials: 'DL',
     role: 'project_manager',
     color: 'bg-emerald-500',
@@ -36,7 +36,7 @@ export const MEMBERS: Member[] = [
   {
     id: 'u-3',
     name: 'Budi Santoso',
-    email: 'budi@zanz.app',
+    email: 'budi@notea.app',
     initials: 'BS',
     role: 'member',
     color: 'bg-amber-500',
@@ -45,7 +45,7 @@ export const MEMBERS: Member[] = [
   {
     id: 'u-4',
     name: 'Sari Wulandari',
-    email: 'sari@zanz.app',
+    email: 'sari@notea.app',
     initials: 'SW',
     role: 'member',
     color: 'bg-rose-500',
@@ -57,7 +57,7 @@ export const PROJECTS: Project[] = [
   {
     id: 'p-1',
     workspaceId: 'ws-1',
-    name: 'Zanz Platform v1',
+    name: 'Notea Platform v1',
     key: 'ZNZ',
     description: 'Platform manajemen proyek multi-workspace dengan Kanban real-time dan kontrol RBAC.',
     status: 'active',
