@@ -45,6 +45,7 @@ import { FileHubPanel } from './components/FileHubPanel'
 import { KanbanBoard } from './components/KanbanBoard'
 import { ListTableView } from './components/ListTableView'
 import { NoteaLogo } from './components/NoteaLogo'
+import { BoardSkeleton, PanelSkeleton } from './components/Skeletons'
 import { ToastStack, type ToastItem } from './components/ToastStack'
 import {
   AdminAuditPanel,
@@ -261,11 +262,25 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState(PROJECTS[0].id)
   const [activeNav, setActiveNav] = useState<NavSection>('board')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem('notea_sidebar_collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
   const [createModalType, setCreateModalType] = useState<'workspace' | 'project' | null>(null)
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
-  const [darkTheme, setDarkTheme] = useState(false)
+  const [darkTheme, setDarkTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem('notea_dark_theme') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [boardLoading, setBoardLoading] = useState(false)
+  const [suiteLoading, setSuiteLoading] = useState(false)
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const [docs, setDocs] = useState<DocItem[]>([])
   const [releases, setReleases] = useState<ReleaseItem[]>([])
@@ -292,10 +307,43 @@ export default function App() {
   )
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem('notea_sidebar_collapsed', sidebarCollapsed ? '1' : '0')
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [sidebarCollapsed])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('notea_dark_theme', darkTheme ? '1' : '0')
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [darkTheme])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setCommandOpen((prev) => !prev)
+        return
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarCollapsed((prev) => !prev)
+        return
+      }
+      const target = e.target as HTMLElement | null
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      if (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {
+        e.preventDefault()
+        setCommandOpen(true)
         return
       }
       if (e.key === 'Escape') {
@@ -311,6 +359,7 @@ export default function App() {
   }, [])
 
   const loadSuiteDataFromApi = useCallback(async (projectId: string, workspaceId: string) => {
+    setSuiteLoading(true)
     try {
       const [dRes, rRes, sRes, iRes] = await Promise.all([
         apiRequest<{ data: DocItem[] }>(`/projects/${projectId}/docs`).catch(() => ({ data: [] })),
@@ -326,6 +375,8 @@ export default function App() {
       setWebhooks(wRes.data)
     } catch {
       // ignore non-critical suite preload errors
+    } finally {
+      setSuiteLoading(false)
     }
   }, [])
 
@@ -416,70 +467,75 @@ export default function App() {
   }, [])
 
   const loadBoardFromApi = useCallback(async (projectId: string, projectKey: string, boardId?: number | null) => {
-    const query = boardId ? `?board_id=${boardId}` : ''
-    const [res, boardsRes, sprintRes, mileRes, filesRes, trashRes] = await Promise.all([
-      apiRequest<ApiBoardResponse>(`/projects/${projectId}/board${query}`),
-      apiRequest<{ data: BoardSummary[] }>(`/projects/${projectId}/boards`).catch(() => ({ data: [] })),
-      apiRequest<{ data: Sprint[] }>(`/projects/${projectId}/sprints`).catch(() => ({ data: [] })),
-      apiRequest<{ data: Milestone[] }>(`/projects/${projectId}/milestones`).catch(() => ({ data: [] })),
-      apiRequest<{ data: ProjectAttachment[] }>(`/projects/${projectId}/attachments`).catch(() => ({ data: [] })),
-      apiRequest<{ data: TrashedTask[] }>(`/projects/${projectId}/trash`).catch(() => ({ data: [] })),
-    ])
+    setBoardLoading(true)
+    try {
+      const query = boardId ? `?board_id=${boardId}` : ''
+      const [res, boardsRes, sprintRes, mileRes, filesRes, trashRes] = await Promise.all([
+        apiRequest<ApiBoardResponse>(`/projects/${projectId}/board${query}`),
+        apiRequest<{ data: BoardSummary[] }>(`/projects/${projectId}/boards`).catch(() => ({ data: [] })),
+        apiRequest<{ data: Sprint[] }>(`/projects/${projectId}/sprints`).catch(() => ({ data: [] })),
+        apiRequest<{ data: Milestone[] }>(`/projects/${projectId}/milestones`).catch(() => ({ data: [] })),
+        apiRequest<{ data: ProjectAttachment[] }>(`/projects/${projectId}/attachments`).catch(() => ({ data: [] })),
+        apiRequest<{ data: TrashedTask[] }>(`/projects/${projectId}/trash`).catch(() => ({ data: [] })),
+      ])
 
-    setActiveBoardId(res.board.id)
-    setBoards(boardsRes.data)
-    setSprints(sprintRes.data)
-    setMilestones(mileRes.data)
-    setProjectFiles(filesRes.data)
-    setTrashedTasks(trashRes.data)
+      setActiveBoardId(res.board.id)
+      setBoards(boardsRes.data)
+      setSprints(sprintRes.data)
+      setMilestones(mileRes.data)
+      setProjectFiles(filesRes.data)
+      setTrashedTasks(trashRes.data)
 
-    setColumns(
-      res.board.columns.map((c) => ({
-        id: String(c.id),
-        name: c.name,
-        color: c.color,
-        position: c.position,
-        wipLimit: c.wip_limit ?? null,
-      })),
-    )
+      setColumns(
+        res.board.columns.map((c) => ({
+          id: String(c.id),
+          name: c.name,
+          color: c.color,
+          position: c.position,
+          wipLimit: c.wip_limit ?? null,
+        })),
+      )
 
-    const nextTasks: Task[] = []
-    res.board.columns.forEach((col) => {
-      col.tasks.forEach((t) => {
-        nextTasks.push({
-          id: String(t.id),
-          taskKey: `${projectKey}-${t.task_number}`,
-          projectId: String(t.project_id),
-          columnId: String(t.column_id),
-          title: t.title,
-          description: t.description ?? '',
-          priority: t.priority,
-          issueType: t.issue_type ?? 'task',
-          storyPoints: t.story_points ?? null,
-          sprintId: t.sprint_id ? String(t.sprint_id) : null,
-          milestoneId: t.milestone_id ? String(t.milestone_id) : null,
-          completedAt: t.completed_at ?? null,
-          assigneeIds: (t.assignees ?? []).map((u) => String(u.id)),
-          labelIds: (t.labels ?? []).map((l) => String(l.id)),
-          subtasks: (t.subtasks ?? []).map((s) => ({
-            id: String(s.id),
-            title: s.title,
-            isCompleted: s.is_completed,
-          })),
-          comments: (t.comments ?? []).map((c) => ({
-            id: String(c.id),
-            authorId: String(c.user_id),
-            parentId: c.parent_id ? String(c.parent_id) : null,
-            body: c.body,
-            createdAt: formatRelative(c.created_at),
-          })),
-          startDate: t.start_date ? t.start_date.slice(0, 10) : '2026-12-27',
-          dueDate: t.due_date ? t.due_date.slice(0, 10) : '2027-01-03',
-          position: t.position,
+      const nextTasks: Task[] = []
+      res.board.columns.forEach((col) => {
+        col.tasks.forEach((t) => {
+          nextTasks.push({
+            id: String(t.id),
+            taskKey: `${projectKey}-${t.task_number}`,
+            projectId: String(t.project_id),
+            columnId: String(t.column_id),
+            title: t.title,
+            description: t.description ?? '',
+            priority: t.priority,
+            issueType: t.issue_type ?? 'task',
+            storyPoints: t.story_points ?? null,
+            sprintId: t.sprint_id ? String(t.sprint_id) : null,
+            milestoneId: t.milestone_id ? String(t.milestone_id) : null,
+            completedAt: t.completed_at ?? null,
+            assigneeIds: (t.assignees ?? []).map((u) => String(u.id)),
+            labelIds: (t.labels ?? []).map((l) => String(l.id)),
+            subtasks: (t.subtasks ?? []).map((s) => ({
+              id: String(s.id),
+              title: s.title,
+              isCompleted: s.is_completed,
+            })),
+            comments: (t.comments ?? []).map((c) => ({
+              id: String(c.id),
+              authorId: String(c.user_id),
+              parentId: c.parent_id ? String(c.parent_id) : null,
+              body: c.body,
+              createdAt: formatRelative(c.created_at),
+            })),
+            startDate: t.start_date ? t.start_date.slice(0, 10) : '2026-12-27',
+            dueDate: t.due_date ? t.due_date.slice(0, 10) : '2027-01-03',
+            position: t.position,
+          })
         })
       })
-    })
-    setTasks(nextTasks)
+      setTasks(nextTasks)
+    } finally {
+      setBoardLoading(false)
+    }
   }, [])
 
   const bootstrapApiSession = useCallback(async () => {
@@ -725,20 +781,24 @@ export default function App() {
   }
 
   const handleMoveTask = (taskId: string, targetColumnId: string) => {
+    const previousTask = tasks.find((t) => t.id === taskId)
+    const previousColumnId = previousTask?.columnId
     const targetCol = columns.find((c) => c.id === targetColumnId)
-    let changed = false
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t
-        if (t.columnId !== targetColumnId) {
-          changed = true
-          if (targetCol) pushActivity(`memindahkan ke ${targetCol.name}`, t.taskKey)
+    if (!previousTask || previousColumnId === targetColumnId) return
+
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, columnId: targetColumnId } : t)))
+    if (targetCol) pushActivity(`memindahkan ke ${targetCol.name}`, previousTask.taskKey)
+
+    if (authMode === 'api') {
+      apiRequest(`/tasks/${taskId}/move`, {
+        method: 'PATCH',
+        body: JSON.stringify({ column_id: Number(targetColumnId), position: 0 }),
+      }).catch(() => {
+        if (previousColumnId) {
+          setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, columnId: previousColumnId } : t)))
         }
-        return { ...t, columnId: targetColumnId }
-      }),
-    )
-    if (authMode === 'api' && changed) {
-      apiRequest(`/tasks/${taskId}/move`, { method: 'PATCH', body: JSON.stringify({ column_id: Number(targetColumnId), position: 0 }) }).catch(() => {})
+        pushToast('Gagal memindahkan task — dikembalikan ke kolom semula.', 'error')
+      })
     }
   }
 
@@ -828,9 +888,39 @@ export default function App() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId))
     if (selectedTaskId === taskId) setSelectedTaskId(null)
     if (target) pushActivity('mengarsipkan', target.taskKey)
+
     if (authMode === 'api' && activeProject) {
-      await apiRequest(`/tasks/${taskId}`, { method: 'DELETE' }).catch(() => {})
-      loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId).catch(() => {})
+      try {
+        await apiRequest(`/tasks/${taskId}`, { method: 'DELETE' })
+        loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId).catch(() => {})
+        pushToast(`Task ${target ? target.taskKey : ''} dipindahkan ke arsip.`, 'info', {
+          label: 'Undo',
+          onAction: () => {
+            apiRequest(`/tasks/${taskId}/restore`, { method: 'POST' })
+              .then(() => {
+                loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId).catch(() => {})
+                pushToast('Task berhasil dipulihkan.', 'success')
+              })
+              .catch(() => {
+                pushToast('Gagal memulihkan task.', 'error')
+              })
+          },
+        })
+      } catch {
+        if (target) setTasks((prev) => [target, ...prev])
+        pushToast('Gagal mengarsipkan task.', 'error')
+      }
+      return
+    }
+
+    if (target) {
+      pushToast(`Task ${target.taskKey} dihapus dari tampilan.`, 'info', {
+        label: 'Undo',
+        onAction: () => {
+          setTasks((prev) => (prev.some((t) => t.id === target.id) ? prev : [...prev, target]))
+          pushToast(`Task ${target.taskKey} dipulihkan.`, 'success')
+        },
+      })
     }
   }
 
@@ -1326,7 +1416,11 @@ export default function App() {
                 <span className="text-xs text-[#6B7280]"><strong className="font-semibold text-[#18181B]">{doneInProject}</strong>/{totalInProject} selesai ({completionPct}%)</span>
               </div>
 
-              <KanbanBoard columns={columns} tasks={projectTasks} members={members} labels={labels} onMoveTask={handleMoveTask} onSelectTask={(task) => setSelectedTaskId(task.id)} onQuickAddTask={handleQuickAddTask} />
+              {boardLoading ? (
+                <BoardSkeleton />
+              ) : (
+                <KanbanBoard columns={columns} tasks={projectTasks} members={members} labels={labels} onMoveTask={handleMoveTask} onSelectTask={(task) => setSelectedTaskId(task.id)} onQuickAddTask={handleQuickAddTask} />
+              )}
             </div>
           )}
 
@@ -1483,7 +1577,7 @@ export default function App() {
             />
           )}
 
-          {activeNav === 'docs' && activeProject && (
+          {activeNav === 'docs' && activeProject && (suiteLoading ? <PanelSkeleton /> : (
             <DocsWikiPanel
               docs={docs}
               onCreate={async (payload) => {
@@ -1522,13 +1616,13 @@ export default function App() {
                 }
               }}
             />
-          )}
+          ))}
 
-          {activeNav === 'workload' && (
+          {activeNav === 'workload' && (suiteLoading ? <PanelSkeleton /> : (
             <WorkloadBurndownPanel data={suiteAnalytics} />
-          )}
+          ))}
 
-          {activeNav === 'releases' && activeProject && (
+          {activeNav === 'releases' && activeProject && (suiteLoading ? <PanelSkeleton /> : (
             <ReleasesPanel
               releases={releases}
               canManage={canManageTeam}
@@ -1565,7 +1659,7 @@ export default function App() {
                 }
               }}
             />
-          )}
+          ))}
 
           {activeNav === 'webhooks' && activeProject && (
             <WebhooksIntakePanel
@@ -1803,26 +1897,41 @@ export default function App() {
         }}
         onStartTimer={async (taskId) => {
           if (authMode === 'api') {
-            await apiRequest(`/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ start_timer: true }) })
-            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${taskId}/time-entries`)
-            setTimeEntries(res.data)
-            setTotalMinutes(res.total_minutes)
+            try {
+              await apiRequest(`/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ start_timer: true }) })
+              const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${taskId}/time-entries`)
+              setTimeEntries(res.data)
+              setTotalMinutes(res.total_minutes)
+              pushToast('Timer dimulai.', 'success')
+            } catch {
+              pushToast('Gagal memulai timer.', 'error')
+            }
           }
         }}
         onStopTimer={async (entryId) => {
           if (authMode === 'api' && selectedTaskId) {
-            await apiRequest(`/time-entries/${entryId}/stop`, { method: 'PATCH' })
-            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${selectedTaskId}/time-entries`)
-            setTimeEntries(res.data)
-            setTotalMinutes(res.total_minutes)
+            try {
+              await apiRequest(`/time-entries/${entryId}/stop`, { method: 'PATCH' })
+              const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${selectedTaskId}/time-entries`)
+              setTimeEntries(res.data)
+              setTotalMinutes(res.total_minutes)
+              pushToast('Timer dihentikan & tersimpan.', 'success')
+            } catch {
+              pushToast('Gagal menghentikan timer.', 'error')
+            }
           }
         }}
         onLogTime={async (taskId, minutes, note) => {
           if (authMode === 'api') {
-            await apiRequest(`/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ duration_minutes: minutes, note }) })
-            const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${taskId}/time-entries`)
-            setTimeEntries(res.data)
-            setTotalMinutes(res.total_minutes)
+            try {
+              await apiRequest(`/tasks/${taskId}/time-entries`, { method: 'POST', body: JSON.stringify({ duration_minutes: minutes, note }) })
+              const res = await apiRequest<{ data: TimeEntry[]; total_minutes: number }>(`/tasks/${taskId}/time-entries`)
+              setTimeEntries(res.data)
+              setTotalMinutes(res.total_minutes)
+              pushToast(`Durasi ${minutes} menit dicatat.`, 'success')
+            } catch {
+              pushToast('Gagal mencatat durasi kerja.', 'error')
+            }
           }
         }}
         onDeleteTimeEntry={async (entryId) => {
