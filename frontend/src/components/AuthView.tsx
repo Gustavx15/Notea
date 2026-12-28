@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Loader2, Lock, Mail, User } from 'lucide-react'
 import { apiRequest, setStoredToken } from '../lib/api'
+import { NoteaLogo } from './NoteaLogo'
 
 export interface AuthUser {
   id: number
@@ -60,12 +61,7 @@ export function AuthView({ onSuccess, onUseDemo }: AuthViewProps) {
       <div className="w-full max-w-[420px] space-y-4">
         <div className="rounded-2xl border border-[#E6E8EC] bg-white p-7 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-8">
           <div className="mb-6 flex items-center gap-3">
-            <div className="grid h-10 w-10 grid-cols-2 gap-1 rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] p-2">
-              <span className="rounded-[3px] bg-[#18181B]" />
-              <span className="rounded-[3px] bg-[#93C5FD]" />
-              <span className="rounded-[3px] bg-[#FDBA74]" />
-              <span className="rounded-[3px] bg-[#86EFAC]" />
-            </div>
+            <NoteaLogo className="h-10 w-10" />
             <div>
               <h1 className="text-lg font-semibold tracking-tight text-[#18181B]">Notea</h1>
               <p className="text-xs text-[#6B7280]">

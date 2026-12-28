@@ -42,6 +42,7 @@ import { EnterpriseHubPanel } from './components/EnterpriseHubPanel'
 import { FileHubPanel } from './components/FileHubPanel'
 import { KanbanBoard } from './components/KanbanBoard'
 import { ListTableView } from './components/ListTableView'
+import { NoteaLogo } from './components/NoteaLogo'
 import {
   AdminAuditPanel,
   ArchivePanel,
@@ -955,12 +956,7 @@ export default function App() {
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[#E6E8EC] bg-white transition-transform lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex h-16 items-center justify-between border-b border-[#F1F2F4] px-4">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg border border-[#E6E8EC] bg-[#FAFAFB] p-1.5">
-              <span className="rounded-[2px] bg-[#18181B]" />
-              <span className="rounded-[2px] bg-[#93C5FD]" />
-              <span className="rounded-[2px] bg-[#FDBA74]" />
-              <span className="rounded-[2px] bg-[#86EFAC]" />
-            </div>
+            <NoteaLogo className="h-8 w-8" />
             <div>
               <p className="text-sm font-semibold tracking-tight text-[#18181B]">Notea</p>
               <p className="text-[10px] text-[#6B7280]">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
