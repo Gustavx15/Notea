@@ -718,8 +718,9 @@ export default function App() {
         await apiRequest(`/projects/${activeProject.id}/tasks`, { method: 'POST', body: JSON.stringify({ column_id: Number(columnId), title, priority: 'medium', issue_type: 'task' }) })
         await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
         pushActivity('membuat task baru')
-      } catch {
-        // ignore transient error
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal membuat task baru'
+        pushActivity(`gagal membuat task: ${msg}`)
       }
       return
     }
@@ -898,7 +899,15 @@ export default function App() {
   const myTasks = useMemo(() => tasks.filter((t) => t.assigneeIds.includes(currentUserId)), [tasks, currentUserId])
 
   if (authMode === 'checking') {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">Menghubungkan ke Notea API...</div>
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F4F5F7] text-[#18181B]">
+        <NoteaLogo className="h-11 w-11 shadow-[0_1px_3px_rgba(15,23,42,0.06)]" />
+        <div className="flex items-center gap-2 text-xs font-medium text-[#52525B]">
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#D5D8DE] border-t-[#18181B]" />
+          <span>Menghubungkan ke Notea…</span>
+        </div>
+      </div>
+    )
   }
 
   if (authMode === 'login') {
@@ -926,7 +935,12 @@ export default function App() {
 
   const totalPoints = projectTasks.reduce((sum, t) => sum + (t.storyPoints ?? 0), 0)
   const doneColIds = new Set(
-    columns.filter((c) => c.name.toLowerCase() === 'done' || c.name.toLowerCase() === 'completed').map((c) => c.id),
+    columns
+      .filter((c) => {
+        const n = c.name.trim().toLowerCase()
+        return n === 'done' || n === 'completed' || n === 'selesai' || n === 'finished' || n === 'closed'
+      })
+      .map((c) => c.id),
   )
   const donePoints = projectTasks
     .filter((t) => doneColIds.has(t.columnId))
