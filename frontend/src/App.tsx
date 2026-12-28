@@ -15,6 +15,8 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   Plus,
   Rocket,
@@ -43,6 +45,7 @@ import { FileHubPanel } from './components/FileHubPanel'
 import { KanbanBoard } from './components/KanbanBoard'
 import { ListTableView } from './components/ListTableView'
 import { NoteaLogo } from './components/NoteaLogo'
+import { ToastStack, type ToastItem } from './components/ToastStack'
 import {
   AdminAuditPanel,
   ArchivePanel,
@@ -258,21 +261,49 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState(PROJECTS[0].id)
   const [activeNav, setActiveNav] = useState<NavSection>('board')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [createModalType, setCreateModalType] = useState<'workspace' | 'project' | null>(null)
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [darkTheme, setDarkTheme] = useState(false)
+  const [toasts, setToasts] = useState<ToastItem[]>([])
   const [docs, setDocs] = useState<DocItem[]>([])
   const [releases, setReleases] = useState<ReleaseItem[]>([])
   const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([])
   const [intakeForms, setIntakeForms] = useState<IntakeForm[]>([])
   const [suiteAnalytics, setSuiteAnalytics] = useState<SuiteAnalytics | null>(null)
 
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
+  const pushToast = useCallback(
+    (message: string, tone: ToastItem['tone'] = 'info', action?: { label: string; onAction: () => void }) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      setToasts((prev) => [
+        ...prev.slice(-3),
+        { id, message, tone, actionLabel: action?.label, onAction: action?.onAction },
+      ])
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id))
+      }, action ? 6000 : 4200)
+    },
+    [],
+  )
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setCommandOpen((prev) => !prev)
+        return
+      }
+      if (e.key === 'Escape') {
+        setCommandOpen(false)
+        setCreateModalType(null)
+        setBoardSettingsOpen(false)
+        setSelectedTaskId(null)
+        setMobileMenuOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -718,9 +749,11 @@ export default function App() {
         await apiRequest(`/projects/${activeProject.id}/tasks`, { method: 'POST', body: JSON.stringify({ column_id: Number(columnId), title, priority: 'medium', issue_type: 'task' }) })
         await loadBoardFromApi(activeProject.id, activeProject.key, activeBoardId)
         pushActivity('membuat task baru')
+        pushToast(`Task "${title}" berhasil dibuat.`, 'success')
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Gagal membuat task baru'
         pushActivity(`gagal membuat task: ${msg}`)
+        pushToast(msg, 'error')
       }
       return
     }
@@ -967,32 +1000,59 @@ export default function App() {
     <div className={`bento-light flex min-h-screen bg-[#F4F5F7] text-[#18181B] ${darkTheme ? 'theme-graphite' : ''}`}>
       {mobileMenuOpen && <div className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[1px] lg:hidden" onClick={() => setMobileMenuOpen(false)} />}
 
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[#E6E8EC] bg-white transition-transform lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-16 items-center justify-between border-b border-[#F1F2F4] px-4">
-          <div className="flex items-center gap-2.5">
-            <NoteaLogo className="h-8 w-8" />
-            <div>
-              <p className="text-sm font-semibold tracking-tight text-[#18181B]">Notea</p>
-              <p className="text-[10px] text-[#6B7280]">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
+      <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-[#E6E8EC] bg-white transition-all duration-200 lg:static lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64'} w-64 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className={`flex h-16 items-center border-b border-[#F1F2F4] ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <NoteaLogo className="h-8 w-8 shrink-0" />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold tracking-tight text-[#18181B]">Notea</p>
+                <p className="truncate text-[10px] text-[#6B7280]">{authMode === 'api' ? 'MySQL + Sanctum Live' : 'Preview Mode'}</p>
+              </div>
+            )}
+          </div>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              title="Lipat sidebar"
+              aria-label="Lipat sidebar"
+              className="hidden rounded-lg p-1 text-[#6B7280] transition hover:bg-[#F4F5F7] hover:text-[#18181B] lg:inline-flex"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )}
+          <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Tutup menu" className="rounded-lg p-1 text-[#6B7280] hover:bg-[#F4F5F7] lg:hidden"><X className="h-4 w-4" /></button>
+        </div>
+
+        {sidebarCollapsed ? (
+          <div className="hidden justify-center border-b border-[#F1F2F4] py-2 lg:flex">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              title="Buka sidebar"
+              aria-label="Buka sidebar"
+              className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="p-3">
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B919C]">Workspace</span>
+              <button type="button" onClick={() => setCreateModalType('workspace')} title="Buat Workspace Baru" aria-label="Buat Workspace Baru" className="rounded p-0.5 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#18181B]"><Plus className="h-3.5 w-3.5" /></button>
+            </div>
+            <div className="relative">
+              <select value={activeWorkspace.id} onChange={(e) => handleWorkspaceChange(e.target.value)} className="w-full appearance-none rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-2 pr-8 text-xs font-semibold text-[#18181B] focus:border-[#18181B] focus:outline-none">
+                {workspaces.map((ws) => (<option key={ws.id} value={ws.id}>{ws.name} ({ws.plan})</option>))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
             </div>
           </div>
-          <button type="button" onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-[#6B7280] hover:bg-[#F4F5F7] lg:hidden"><X className="h-4 w-4" /></button>
-        </div>
+        )}
 
-        <div className="p-3">
-          <div className="mb-1.5 flex items-center justify-between px-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B919C]">Workspace</span>
-            <button type="button" onClick={() => setCreateModalType('workspace')} title="Buat Workspace Baru" className="rounded p-0.5 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#18181B]"><Plus className="h-3.5 w-3.5" /></button>
-          </div>
-          <div className="relative">
-            <select value={activeWorkspace.id} onChange={(e) => handleWorkspaceChange(e.target.value)} className="w-full appearance-none rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-2 pr-8 text-xs font-semibold text-[#18181B] focus:border-[#18181B] focus:outline-none">
-              {workspaces.map((ws) => (<option key={ws.id} value={ws.id}>{ws.name} ({ws.plan})</option>))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
-          </div>
-        </div>
-
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-1">
+        <nav className={`flex-1 space-y-0.5 overflow-y-auto py-1 ${sidebarCollapsed ? 'px-2' : 'px-3'}`}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = activeNav === item.id
@@ -1000,39 +1060,50 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => { setActiveNav(item.id); setMobileMenuOpen(false) }}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs transition ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
+                className={`relative flex w-full items-center rounded-xl py-1.5 text-xs transition ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'} ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
               >
-                <span className="flex items-center gap-2.5"><Icon className={`h-3.5 w-3.5 ${isActive ? 'text-[#18181B]' : 'text-[#9CA3AF]'}`} />{item.label}</span>
-                {item.id === 'notifications' && unreadCount > 0 && <span className="rounded-full bg-[#18181B] px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadCount}</span>}
+                <span className="flex items-center gap-2.5">
+                  <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[#18181B]' : 'text-[#9CA3AF]'}`} />
+                  {!sidebarCollapsed && <span>{item.label}</span>}
+                </span>
+                {item.id === 'notifications' && unreadCount > 0 && (
+                  sidebarCollapsed
+                    ? <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[#18181B]" />
+                    : <span className="rounded-full bg-[#18181B] px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadCount}</span>
+                )}
               </button>
             )
           })}
 
-          <div className="pt-4">
-            <div className="mb-1.5 flex items-center justify-between px-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B919C]">Projects</span>
-              <button type="button" onClick={() => setCreateModalType('project')} className="rounded p-0.5 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#18181B]"><Plus className="h-3.5 w-3.5" /></button>
+          {!sidebarCollapsed && (
+            <div className="pt-4">
+              <div className="mb-1.5 flex items-center justify-between px-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B919C]">Projects</span>
+                <button type="button" onClick={() => setCreateModalType('project')} aria-label="Buat project baru" className="rounded p-0.5 text-[#6B7280] hover:bg-[#F4F5F7] hover:text-[#18181B]"><Plus className="h-3.5 w-3.5" /></button>
+              </div>
+              <div className="space-y-0.5">
+                {workspaceProjects.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    onClick={async () => {
+                      setActiveProjectId(project.id)
+                      setActiveNav('board')
+                      setMobileMenuOpen(false)
+                      if (authMode === 'api') await loadBoardFromApi(project.id, project.key)
+                    }}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition ${activeProject?.id === project.id ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
+                  >
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+                    <span className="truncate">{project.name}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="space-y-0.5">
-              {workspaceProjects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  onClick={async () => {
-                    setActiveProjectId(project.id)
-                    setActiveNav('board')
-                    setMobileMenuOpen(false)
-                    if (authMode === 'api') await loadBoardFromApi(project.id, project.key)
-                  }}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs transition ${activeProject?.id === project.id ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: project.color }} />
-                  <span className="truncate">{project.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </nav>
 
         <div className="border-t border-[#F1F2F4] p-3">
@@ -1841,6 +1912,8 @@ export default function App() {
         onCreateWorkspace={handleCreateWorkspace}
         onCreateProject={handleCreateProject}
       />
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   )
 }

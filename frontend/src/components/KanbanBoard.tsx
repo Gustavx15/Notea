@@ -248,7 +248,7 @@ function KanbanColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`flex w-[292px] shrink-0 flex-col overflow-hidden rounded-2xl border transition ${
+      className={`flex w-[292px] shrink-0 snap-center flex-col overflow-hidden rounded-2xl border transition sm:snap-align-none ${
         isOver
           ? 'border-[#18181B]/30 bg-white ring-2 ring-[#18181B]/5'
           : `border-black/[0.05] ${lane.bg}`
@@ -415,7 +415,7 @@ export function KanbanBoard({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex gap-4 overflow-x-auto pb-4">
+      <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 sm:snap-none">
         {columns.map((column, idx) => (
           <KanbanColumn
             key={column.id}
