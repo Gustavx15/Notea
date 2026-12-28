@@ -1,4 +1,4 @@
-# Zanz
+# Notea
 
 Multi-tenant project management and real-time Kanban SaaS built with React, Tailwind CSS, and Laravel.
 
