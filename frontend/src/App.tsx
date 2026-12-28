@@ -1399,7 +1399,7 @@ export default function App() {
                 {/* Card 3: Electric Cobalt Completion & Story Points Card */}
                 <button
                   type="button"
-                  onClick={() => setActiveNav('analytics')}
+                  onClick={() => setActiveNav('overview')}
                   className="notea-hero-card notea-hero-cobalt notea-fade-up notea-delay-3 relative flex h-56 w-full flex-col justify-between overflow-hidden rounded-[28px] p-6 text-left md:col-span-2 xl:col-span-1"
                 >
                   <div className="notea-glass-sq notea-glass-sq-1 pointer-events-none absolute -right-8 -top-8 h-36 w-36 rotate-[38deg] rounded-[32px] bg-white/14" />
