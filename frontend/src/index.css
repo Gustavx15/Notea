@@ -178,19 +178,24 @@
   background: rgba(24, 24, 27, 0.28);
 }
 
-/* Ultra-Crisp Graphite Dark Theme Toggle */
+/* Ultra-Crisp Obsidian Dark Studio Theme (default, inspired by Project Summary reference) */
 .theme-graphite {
-  background-color: #0F0F10 !important;
-  color: #ECECED !important;
+  background-color: #0A0A0D !important;
+  color: #F4F4F6 !important;
 }
 
-.theme-graphite aside,
+.theme-graphite aside {
+  background-color: #101014 !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  color: #F4F4F6 !important;
+}
+
 .theme-graphite header,
 .theme-graphite .bg-white,
 .theme-graphite .bg-white\/95 {
-  background-color: #161618 !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  color: #ECECED !important;
+  background-color: #141418 !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  color: #F4F4F6 !important;
 }
 
 .theme-graphite .bg-\[\#F4F5F7\],
@@ -201,39 +206,49 @@
 .theme-graphite .bg-\[\#FDF3EC\],
 .theme-graphite .bg-\[\#F4F1FA\],
 .theme-graphite .bg-\[\#EEF7F1\] {
-  background-color: #1D1D20 !important;
-  border-color: rgba(255, 255, 255, 0.07) !important;
+  background-color: #1A1A21 !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
 }
 
 .theme-graphite .text-\[\#18181B\],
 .theme-graphite .text-\[\#3F3F46\],
 .theme-graphite .text-\[\#52525B\] {
-  color: #ECECED !important;
+  color: #F4F4F6 !important;
 }
 
 .theme-graphite .text-\[\#6B7280\],
 .theme-graphite .text-\[\#8B919C\],
 .theme-graphite .text-\[\#9CA3AF\] {
-  color: #A1A1AA !important;
+  color: #9A9AA6 !important;
 }
 
 .theme-graphite .border-\[\#E6E8EC\],
 .theme-graphite .border-\[\#F1F2F4\],
 .theme-graphite .border-\[\#D5D8DE\] {
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .theme-graphite .bg-\[\#18181B\] {
-  background-color: #ECECED !important;
-  color: #121214 !important;
+  background-color: #4F6DF5 !important;
+  color: #FFFFFF !important;
+}
+
+.theme-graphite .bg-\[\#18181B\]:hover {
+  background-color: #607CFF !important;
 }
 
 .theme-graphite input,
 .theme-graphite select,
 .theme-graphite textarea {
-  background-color: #0F0F10 !important;
-  color: #ECECED !important;
+  background-color: #0E0E12 !important;
+  color: #F4F4F6 !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.theme-graphite input:focus,
+.theme-graphite select:focus,
+.theme-graphite textarea:focus {
+  border-color: #4F6DF5 !important;
 }
 
 .theme-graphite button:focus-visible,
@@ -241,12 +256,167 @@
 .theme-graphite select:focus-visible,
 .theme-graphite input:focus-visible,
 .theme-graphite textarea:focus-visible {
-  outline: 2px solid rgba(236, 236, 237, 0.35);
+  outline: 2px solid rgba(79, 109, 245, 0.55);
   outline-offset: 2px;
 }
 
 .theme-graphite ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.theme-graphite ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* Vibrant Gradient Hero Cards & Motion System */
+.notea-hero-card,
+.notea-hero-card .text-white {
+  color: #FFFFFF !important;
+}
+
+.notea-hero-orange {
+  background: linear-gradient(135deg, #FF7043 0%, #FF8A3D 52%, #F97316 100%) !important;
+  box-shadow: 0 14px 36px -14px rgba(255, 112, 67, 0.45);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notea-hero-orange:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 46px -16px rgba(255, 112, 67, 0.62);
+}
+
+.notea-hero-purple {
+  background: linear-gradient(135deg, #B562F8 0%, #9333EA 58%, #7E22CE 100%) !important;
+  box-shadow: 0 14px 36px -14px rgba(147, 51, 234, 0.45);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notea-hero-purple:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 46px -16px rgba(147, 51, 234, 0.62);
+}
+
+.notea-hero-cobalt {
+  background: linear-gradient(135deg, #5B78FF 0%, #4361EE 58%, #2F4AD6 100%) !important;
+  box-shadow: 0 14px 36px -14px rgba(67, 97, 238, 0.45);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notea-hero-cobalt:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 46px -16px rgba(67, 97, 238, 0.62);
+}
+
+/* Layered Fanned Card Stack inside Orange Hero Card */
+.notea-fan-layer {
+  transform-origin: bottom left;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+}
+
+.notea-fan-back {
+  transform: rotate(-16deg) translate(-6px, -6px);
+  opacity: 0.32;
+}
+
+.notea-fan-mid {
+  transform: rotate(-8deg) translate(-2px, -2px);
+  opacity: 0.58;
+}
+
+.notea-fan-front {
+  transform: rotate(-1.5deg) translate(0, 0);
+  opacity: 0.96;
+}
+
+.notea-hero-orange:hover .notea-fan-back {
+  transform: rotate(-22deg) translate(-12px, -12px);
+  opacity: 0.44;
+}
+
+.notea-hero-orange:hover .notea-fan-mid {
+  transform: rotate(-12deg) translate(-5px, -8px);
+  opacity: 0.72;
+}
+
+.notea-hero-orange:hover .notea-fan-front {
+  transform: rotate(0deg) translate(2px, -5px);
+  opacity: 1;
+}
+
+.notea-hero-orange:hover .notea-hero-arrow {
+  transform: translateX(4px);
+}
+
+.notea-hero-arrow {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Floating Glass Squares inside Purple / Cobalt Cards */
+.notea-glass-sq {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
+.notea-hero-purple:hover .notea-glass-sq-1,
+.notea-hero-cobalt:hover .notea-glass-sq-1 {
+  transform: rotate(52deg) translate(8px, -10px) scale(1.06);
+}
+
+.notea-hero-purple:hover .notea-glass-sq-2,
+.notea-hero-cobalt:hover .notea-glass-sq-2 {
+  transform: rotate(36deg) translate(-6px, 8px) scale(1.04);
+}
+
+/* Sidebar Active Cobalt Pill & Coral Badge */
+.notea-nav-pill {
+  background: linear-gradient(180deg, #647EFF 0%, #4F6DF5 100%);
+  box-shadow: 0 0 14px rgba(79, 109, 245, 0.55);
+}
+
+.notea-badge-coral {
+  background-color: #EF4444 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+}
+
+/* Staggered Entrance Animations */
+@keyframes noteaFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.notea-fade-up {
+  animation: noteaFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.notea-delay-1 {
+  animation-delay: 0.05s;
+}
+
+.notea-delay-2 {
+  animation-delay: 0.11s;
+}
+
+.notea-delay-3 {
+  animation-delay: 0.17s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notea-fade-up,
+  .notea-fan-layer,
+  .notea-glass-sq,
+  .notea-hero-orange,
+  .notea-hero-purple,
+  .notea-hero-cobalt,
+  .notea-hero-arrow {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .theme-graphite ::-webkit-scrollbar-thumb:hover {

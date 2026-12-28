@@ -274,9 +274,11 @@ export default function App() {
   const [commandOpen, setCommandOpen] = useState(false)
   const [darkTheme, setDarkTheme] = useState(() => {
     try {
-      return window.localStorage.getItem('notea_dark_theme') === '1'
+      const saved = window.localStorage.getItem('notea_theme')
+      if (saved === 'light') return false
+      return true
     } catch {
-      return false
+      return true
     }
   })
   const [boardLoading, setBoardLoading] = useState(false)
@@ -316,7 +318,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem('notea_dark_theme', darkTheme ? '1' : '0')
+      window.localStorage.setItem('notea_theme', darkTheme ? 'dark' : 'light')
     } catch {
       // ignore storage quota errors
     }
@@ -1069,9 +1071,22 @@ export default function App() {
     .filter((t) => doneColIds.has(t.columnId))
     .reduce((sum, t) => sum + (t.storyPoints ?? 0), 0)
   const urgentCount = projectTasks.filter((t) => t.priority === 'urgent').length
-  const highCount = projectTasks.filter((t) => t.priority === 'high').length
-  const ringCircumference = 2 * Math.PI * 18
-  const ringOffset = ringCircumference - (completionPct / 100) * ringCircumference
+  const inProgressColIds = new Set(
+    columns
+      .filter((c) => {
+        const n = c.name.trim().toLowerCase()
+        return n.includes('progress') || n.includes('doing') || n.includes('review') || n.includes('testing')
+      })
+      .map((c) => c.id),
+  )
+  const inProgressCount = projectTasks.filter((t) => inProgressColIds.has(t.columnId)).length
+  const featuredTask =
+    projectTasks.find((t) => t.priority === 'urgent' && !doneColIds.has(t.columnId)) ??
+    projectTasks.find((t) => t.priority === 'high' && !doneColIds.has(t.columnId)) ??
+    projectTasks.find((t) => !doneColIds.has(t.columnId)) ??
+    projectTasks[0]
+  const featuredDoneSubs = featuredTask ? featuredTask.subtasks.filter((s) => s.isCompleted).length : 0
+  const featuredTotalSubs = featuredTask ? featuredTask.subtasks.length : 0
 
   const projectTabs: { id: NavSection; label: string }[] = [
     { id: 'board', label: 'Board' },
@@ -1153,16 +1168,19 @@ export default function App() {
                 title={item.label}
                 aria-label={item.label}
                 onClick={() => { setActiveNav(item.id); setMobileMenuOpen(false) }}
-                className={`relative flex w-full items-center rounded-xl py-1.5 text-xs transition ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'} ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
+                className={`relative flex w-full items-center rounded-xl py-2 text-xs transition-all duration-200 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'} ${isActive ? 'bg-[#F4F5F7] font-semibold text-[#18181B]' : 'font-medium text-[#6B7280] hover:bg-[#FAFAFB] hover:text-[#18181B]'}`}
               >
+                {isActive && (
+                  <span className="notea-nav-pill absolute -right-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-l-full" />
+                )}
                 <span className="flex items-center gap-2.5">
-                  <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[#18181B]' : 'text-[#9CA3AF]'}`} />
+                  <Icon className={`h-4 w-4 shrink-0 transition-colors ${isActive ? 'text-[#4F6DF5]' : 'text-[#9CA3AF]'}`} />
                   {!sidebarCollapsed && <span>{item.label}</span>}
                 </span>
                 {item.id === 'notifications' && unreadCount > 0 && (
                   sidebarCollapsed
-                    ? <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[#18181B]" />
-                    : <span className="rounded-full bg-[#18181B] px-1.5 py-0.5 text-[10px] font-semibold text-white">{unreadCount}</span>
+                    ? <span className="notea-badge-coral absolute right-1.5 top-1.5 h-2 w-2 rounded-full" />
+                    : <span className="notea-badge-coral rounded-md px-1.5 py-0.5 text-[10px] font-bold leading-none">{unreadCount}</span>
                 )}
               </button>
             )
@@ -1287,86 +1305,129 @@ export default function App() {
 
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
           {activeNav === 'board' && activeProject && (
-            <div className="space-y-4">
-              {/* Bento Modular Summary Strip */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="flex items-center gap-3.5 rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
-                    <svg className="h-12 w-12 -rotate-90" viewBox="0 0 44 44">
-                      <circle cx="22" cy="22" r="18" fill="none" stroke="#EEF2F6" strokeWidth="4.5" />
-                      <circle
-                        cx="22"
-                        cy="22"
-                        r="18"
-                        fill="none"
-                        stroke="#10B981"
-                        strokeWidth="4.5"
-                        strokeLinecap="round"
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringOffset}
-                      />
-                    </svg>
-                    <span className="absolute text-[11px] font-bold text-[#18181B]">{completionPct}%</span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-[#6B7280]">Sprint Progress</p>
-                    <p className="truncate text-sm font-semibold text-[#18181B]">{doneInProject} dari {totalInProject} task selesai</p>
-                  </div>
+            <div className="space-y-5">
+              {/* Project Summary Hero Header */}
+              <div className="notea-fade-up flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight text-[#18181B]">Project Summary</h2>
+                  <p className="mt-0.5 text-xs text-[#6B7280]">Pantau prioritas, progres sprint, dan kolaborasi tim di {activeProject.name}</p>
                 </div>
-
-                <div className="flex flex-col justify-between rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-medium text-[#6B7280]">Story Points</p>
-                    <span className="rounded-full bg-[#EFF6FC] px-2 py-0.5 text-[10px] font-medium text-[#1D4ED8]">{sprints.find((s) => s.status === 'active')?.name ?? 'All tasks'}</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('team')}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#E6E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition hover:border-[#4F6DF5]/50"
+                >
+                  <div className="flex -space-x-1.5">
+                    {members.slice(0, 4).map((m) => (
+                      <span
+                        key={m.id}
+                        title={m.name}
+                        className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-semibold text-white ring-1 ring-white/20 ${m.color}`}
+                      >
+                        {m.initials}
+                      </span>
+                    ))}
                   </div>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-xl font-bold tracking-tight text-[#18181B]">{donePoints}</span>
-                    <span className="text-xs text-[#6B7280]">/ {totalPoints} pts selesai</span>
-                  </div>
-                </div>
+                  <span>{members.length} Anggota</span>
+                </button>
+              </div>
 
-                <div className="flex flex-col justify-between rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <p className="text-[11px] font-medium text-[#6B7280]">Fokus Prioritas</p>
-                  <div className="mt-1.5 flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF1F2] px-2.5 py-1 text-xs font-semibold text-[#BE123C]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#E11D48]" />
-                      {urgentCount} Urgent
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFBEB] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
-                      {highCount} High
+              {/* Vibrant Gradient Hero Cards with Fan & Glass Drift Animations */}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {/* Card 1: Coral / Tangerine Upcoming Card with 3-Layer Fanned Stack */}
+                <button
+                  type="button"
+                  onClick={() => featuredTask && setSelectedTaskId(featuredTask.id)}
+                  className="notea-hero-card notea-hero-orange notea-fade-up notea-delay-1 group relative flex h-56 w-full flex-col justify-between overflow-hidden rounded-[28px] p-6 text-left"
+                >
+                  <div className="relative z-10 flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-lg font-semibold leading-tight text-white">Upcoming</p>
+                      <p className="text-lg font-semibold leading-tight text-white/90">Project</p>
+                    </div>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/22 backdrop-blur-md">
+                      <FileText className="h-5 w-5 text-white" />
                     </span>
                   </div>
-                </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                  <div>
-                    <p className="text-[11px] font-medium text-[#6B7280]">Tim Aktif</p>
-                    <div className="mt-1.5 flex -space-x-2">
-                      {members.slice(0, 5).map((m) => (
-                        <span
-                          key={m.id}
-                          title={m.name}
-                          className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 ring-white ${m.color}`}
-                        >
-                          {m.initials}
+                  {/* Layered Fanned Task Deck */}
+                  <div className="relative mt-auto h-28 w-full">
+                    <div className="notea-fan-layer notea-fan-back pointer-events-none absolute -bottom-3 left-0 right-4 h-24 rounded-2xl bg-white/90" />
+                    <div className="notea-fan-layer notea-fan-mid pointer-events-none absolute -bottom-3 left-0 right-2 h-24 rounded-2xl bg-white/90" />
+                    <div className="notea-fan-layer notea-fan-front absolute -bottom-3 left-0 right-0 flex h-24 flex-col justify-between rounded-2xl bg-white/95 p-4 text-[#18181B] shadow-[0_12px_30px_rgba(15,23,42,0.18)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${featuredTask?.priority === 'urgent' ? 'bg-[#FEE2E2] text-[#B91C1C]' : 'bg-[#FFEDD5] text-[#C2410C]'}`}>
+                          {featuredTask?.priority === 'urgent' ? 'High Priority' : featuredTask?.priority === 'high' ? 'Priority' : 'Active Task'}
                         </span>
-                      ))}
-                      {members.length > 5 && (
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F4F5F7] text-[10px] font-semibold text-[#52525B] ring-2 ring-white">
-                          +{members.length - 5}
-                        </span>
-                      )}
+                        <span className="notea-hero-arrow text-sm font-bold text-[#F97316]">→</span>
+                      </div>
+                      <p className="truncate text-sm font-bold text-[#18181B]">
+                        {featuredTask ? featuredTask.title : 'Belum ada task aktif'}
+                      </p>
+                      <p className="text-[11px] font-medium text-[#6B7280]">
+                        {featuredTotalSubs > 0 ? `Progress ${featuredDoneSubs}/${featuredTotalSubs} subtask` : `${urgentCount} urgent • ${totalInProject} total task`}
+                      </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveNav('team')}
-                    className="rounded-xl border border-[#E6E8EC] bg-[#FAFAFB] px-3 py-1.5 text-xs font-medium text-[#18181B] transition hover:bg-[#F1F2F4]"
-                  >
-                    Kelola
-                  </button>
-                </div>
+                </button>
+
+                {/* Card 2: Electric Purple In-Progress Card with Floating Glass Squares */}
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('workload')}
+                  className="notea-hero-card notea-hero-purple notea-fade-up notea-delay-2 relative flex h-56 w-full flex-col justify-between overflow-hidden rounded-[28px] p-6 text-left"
+                >
+                  <div className="notea-glass-sq notea-glass-sq-1 pointer-events-none absolute -right-10 top-6 h-40 w-40 rotate-[42deg] rounded-[34px] bg-white/14" />
+                  <div className="notea-glass-sq notea-glass-sq-2 pointer-events-none absolute -bottom-12 right-12 h-32 w-32 rotate-[26deg] rounded-[28px] bg-white/10" />
+
+                  <div className="relative z-10 flex items-center justify-between">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/22 backdrop-blur-md">
+                      <Sparkles className="h-5 w-5 text-white" />
+                    </span>
+                    <span className="rounded-full bg-white/18 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
+                      {sprints.find((s) => s.status === 'active')?.name ?? 'Live Board'}
+                    </span>
+                  </div>
+
+                  <div className="relative z-10">
+                    <p className="text-5xl font-bold tracking-tight text-white">{inProgressCount}</p>
+                    <p className="mt-1 text-sm font-medium text-white/90">In progress</p>
+                    <p className="text-xs text-white/70">Tasks sedang dikerjakan</p>
+                  </div>
+                </button>
+
+                {/* Card 3: Electric Cobalt Completion & Story Points Card */}
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('analytics')}
+                  className="notea-hero-card notea-hero-cobalt notea-fade-up notea-delay-3 relative flex h-56 w-full flex-col justify-between overflow-hidden rounded-[28px] p-6 text-left md:col-span-2 xl:col-span-1"
+                >
+                  <div className="notea-glass-sq notea-glass-sq-1 pointer-events-none absolute -right-8 -top-8 h-36 w-36 rotate-[38deg] rounded-[32px] bg-white/14" />
+                  <div className="notea-glass-sq notea-glass-sq-2 pointer-events-none absolute -bottom-10 left-8 h-28 w-28 rotate-[18deg] rounded-[24px] bg-white/10" />
+
+                  <div className="relative z-10 flex items-center justify-between">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/22 backdrop-blur-md">
+                      <Rocket className="h-5 w-5 text-white" />
+                    </span>
+                    <span className="rounded-full bg-white/18 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
+                      {donePoints}/{totalPoints} pts
+                    </span>
+                  </div>
+
+                  <div className="relative z-10 space-y-2">
+                    <div>
+                      <p className="text-5xl font-bold tracking-tight text-white">{completionPct}%</p>
+                      <p className="mt-1 text-sm font-medium text-white/90">Completed</p>
+                      <p className="text-xs text-white/70">{doneInProject} dari {totalInProject} task selesai</p>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+                      <div
+                        className="h-full rounded-full bg-white transition-all duration-700 ease-out"
+                        style={{ width: `${completionPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
               </div>
 
               {/* Filter Bar */}
